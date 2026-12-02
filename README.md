@@ -22,3 +22,15 @@ Use the private repository `jonbali99dev/controlfreak`. Run these in order from 
 4. **`ctrl_Verify other clients and reminders`**
 
    “Read the product brief and the development plan. Implement the applicable Milestone 3 slices one at a time, beginning with Claude or Gemini if requested. Verify each client and phone surface independently. Show quota or context only when backed by a verified source.”
+
+## Mobile app development
+
+Milestone 1's manual app is implemented on its feature branch. Read the [app handoff](docs/handoffs/controlfreak-overview.md) for commands, auth, bindings, deployment setup, and remaining owner-preview/iOS checks.
+
+```sh
+npm ci
+npm run check
+npm run test:e2e
+```
+
+The browser suite uses a loopback-only signed synthetic identity and temporary local D1 state. It does not prove owner email-PIN sign-in or iOS installation. No inference API keys are used.
