@@ -4,6 +4,7 @@ Private phone-first task, project, and shopping lists. ChatGPT and Dot are the i
 
 - [Product brief and decisions](docs/product-brief.md)
 - [Development plan and acceptance checks](docs/superpowers/plans/2026-12-03-controlfreak.md)
+- [Milestone 0 compatibility findings and signed-in probe](docs/handoffs/dot-compatibility.md)
 - [Project codes and handbook workflow](https://github.com/jonbali99dev/cloud-handbook/blob/main/00-organization/REFERENCE-GUIDE.md)
 
 ## Start a fresh Codex chat
