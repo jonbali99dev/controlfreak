@@ -12,7 +12,9 @@
 - Existing `overhead-sample-settings` database and unrelated Worker were not modified.
 - Passkey schema initially has no credentials, no sessions, no setup/recovery authorization. First visitors cannot claim ownership.
 
-At this commit, live upload/verification is in progress; the final observed rollout evidence will be appended below. Do not infer a working URL or signed-out verification merely from the selected hostname.
+**Live preview:** https://controlfreak-preview.jonbali99dev.workers.dev/auth?returnTo=/shopping
+
+Live deployment and signed-out verification passed. Owner enrollment is intentionally pending on the real iPhone. Setup authorization is one-use and delivered privately in the chat, never in this document.
 
 ## Trust path and secrets
 
@@ -68,3 +70,17 @@ This is a Dot-generated **paste import**, not proof of direct MCP writes. Report
 ## Rollback
 
 If a live signed-out test exposes private app content/data or accepts a write, immediately disable only this Worker's hostname and keep the database for diagnosis. Do not weaken authentication or enable Access bypass. Record the previous deployed Worker version before replacing an existing deployment. Code rollback does not restore D1; preserve migrations and existing credentials, and use the guarded operator recovery process if an independently verified owner needs access restored. Do not delete the database or alter unrelated account resources.
+
+## Observed live rollout
+
+Deployed from the tested passkey implementation `942e440` plus the separately committed migration/handoff artifacts. Worker version/deployment: `8160ec99-8df1-4b98-b3f8-9e75b497c9f3`. Source SHA-256: `6bb0ecefba8a1274ae5a8c47e32d7bee3d39dc1d0ef89b08e217da2dba916222` (checked again during upload). Used the existing connected account, no temporary account or CLI login. All 13 static assets were uploaded through the documented short-lived asset session; the Worker code was uploaded as an ES module with the connector. Route publication used a separate explicit subdomain update.
+
+Read back the deployed version: `raw_run_worker_first=true`, `serve_directly=false`, SPA handling enabled behind the Worker, exact passkey origin/RP, and only the separate D1 binding. Dedicated workers.dev hostname enabled; `previews_enabled=false`. The version metadata's `has_preview` flag does not mean its hostname route is enabled; the explicit subdomain settings were checked independently.
+
+[Live HTTP evidence](owner-preview-verification.json): **21 passed, 0 failed**. `/auth` and its three expected JS/CSS resources returned 200. Signed-out page navigations redirected to `/auth`; API reads, manifests, index.html and app JS/CSS returned 401. Signed-out batch/import writes and forged owner/Access credentials returned 401; cross-origin logout returned 403. No owner was enrolled by the agent. Initial 1042 responses during route propagation cleared before these checks; they were not counted as successful security tests.
+
+Preview D1 after provisioning: auth version 1, setup authorization enabled, zero credentials/sessions, two synthetic items, zero saved batches, and no foreign-key violations. The operator setup code expires one hour after provisioning and is not stored in Git. If it expires before enrollment, re-read the version and issue a new guarded bootstrap authorization while the credential table remains empty.
+
+User confirmed Workers Free. The agent did not enable a paid plan, an email/PIN service, Zero Trust, a custom-domain purchase or inference. Billing Read remains unavailable through the connector, so billing status is based on the user's confirmation rather than a successful API billing inspection.
+
+Actual iPhone enrollment, iCloud synchronization, Home Screen launch and Dot-generated paste receipt remain the owner's acceptance checks. No live owner-authenticated result is claimed from the signed-out checks.

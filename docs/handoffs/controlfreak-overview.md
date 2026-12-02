@@ -68,3 +68,7 @@ Fresh review found authenticated manifest credentials, missing in-editor sign-in
 ## Milestone 2 addition
 
 Paste-and-review and revision-guarded import undo are now implemented; see [Dot export and import runbook](dot-export.md) and [Milestone 2 verification](milestone-2-imports.md). Apply `migrations/0002_imports.sql` after `0001` in each isolated environment. The local migration script applies both in order; the E2E harness starts a fresh in-memory D1 with both migrations. No production or preview resources were provisioned. Hosted owner login and physical iOS verification remain pending. Direct MCP/OAuth remains gated on actual Work/Dot eligibility.
+
+## Current owner preview authentication
+
+Jon selected owner passkeys instead of Access/email PIN after Milestone 2. The live preview and current setup/recovery instructions are in [owner-preview.md](owner-preview.md). The Access setup above records the original Milestone 1 approach; it is not required for the passkey preview.
