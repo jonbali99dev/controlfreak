@@ -1,5 +1,6 @@
 // Loopback-only integration harness. Never deploy this fixture signer or its keys.
 import { Miniflare } from "miniflare";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { resolve, extname } from "node:path";
@@ -22,6 +23,9 @@ const issuerServer = createServer(async (req, res) => {
       .setExpirationTime("10m")
       .sign(keys.privateKey);
     res.end(JSON.stringify({ token }));
+  } else if (req.url === "/reset-passkeys" && req.method === "POST" && ready) {
+    await resetPasskeyAuth();
+    res.end(JSON.stringify({ ok: true }));
   } else {
     res.statusCode = ready ? 200 : 503;
     res.end(JSON.stringify({ ready }));
@@ -36,7 +40,7 @@ const mime = {
   ".png": "image/png",
   ".webmanifest": "application/manifest+json",
 };
-const mf = new Miniflare({
+const runtimeOptions = {
   host: "127.0.0.1",
   port: 3000,
   modules: true,
@@ -82,7 +86,47 @@ const mf = new Miniflare({
       }
     },
   },
+};
+const mf = new Miniflare(runtimeOptions);
+const passkeyMf = new Miniflare({
+  ...runtimeOptions,
+  port: 3001,
+  bindings: {
+    AUTH_MODE: "passkey",
+    APP_ORIGIN: "http://localhost:3001",
+    PASSKEY_RP_ID: "localhost",
+  },
 });
+const passkeyDb = await passkeyMf.getD1Database("DB");
+for (const migration of [
+  "0001_lists.sql",
+  "0002_imports.sql",
+  "0003_passkeys.sql",
+]) {
+  await passkeyDb.exec(
+    (await readFile("migrations/" + migration, "utf8"))
+      .split("\n")
+      .filter((x) => !x.startsWith("--"))
+      .join(" "),
+  );
+}
+async function resetPasskeyAuth() {
+  await passkeyDb.exec(
+    "DELETE FROM auth_sessions; DELETE FROM auth_credentials; DELETE FROM auth_challenges; DELETE FROM auth_rate; UPDATE auth_owner SET auth_version=0,bootstrap_hash=NULL,bootstrap_expires=0,recovery_hash=NULL;",
+  );
+  await passkeyDb
+    .prepare(
+      "UPDATE auth_owner SET bootstrap_hash=?,bootstrap_expires=? WHERE id=1",
+    )
+    .bind(
+      createHash("sha256")
+        .update("synthetic-passkey-bootstrap-code")
+        .digest("hex"),
+      Date.now() + 3600000,
+    )
+    .run();
+}
+await resetPasskeyAuth();
 const db = await mf.getD1Database("DB");
 for (const migration of ["0001_lists.sql", "0002_imports.sql"]) {
   await db.exec(
@@ -93,6 +137,7 @@ for (const migration of ["0001_lists.sql", "0002_imports.sql"]) {
   );
 }
 await mf.ready;
+await passkeyMf.ready;
 ready = true;
 console.log(
   "Authenticated synthetic preview ready on loopback port 3000. Fixture issuer on 4319.",
@@ -104,6 +149,7 @@ async function stop() {
   issuerServer.closeAllConnections();
   issuerServer.close();
   await mf.dispose();
+  await passkeyMf.dispose();
   process.exit(0);
 }
 process.on("SIGTERM", stop);

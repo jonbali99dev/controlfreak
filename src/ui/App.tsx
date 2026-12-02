@@ -75,6 +75,20 @@ export function App() {
   const [projectId, setProjectId] = useState<string | null>(
     () => location.pathname.split("/")[2] || null,
   );
+  const [passkeyMode, setPasskeyMode] = useState(false);
+  useEffect(() => {
+    fetch("/api/v1/auth/status")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) =>
+        setPasskeyMode(
+          typeof data === "object" &&
+            data !== null &&
+            "mode" in data &&
+            data.mode === "passkey",
+        ),
+      )
+      .catch(() => {});
+  }, []);
   const [importOpen, setImportOpen] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [quick, setQuick] = useState("");
@@ -412,6 +426,25 @@ export function App() {
         />
       )}
       <main>
+        {passkeyMode && (
+          <Button
+            variant="outline"
+            onClick={async () => {
+              const r = await fetch("/api/v1/auth/logout", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: "{}",
+              });
+              if (r.ok)
+                location.assign(
+                  "/auth?returnTo=" + encodeURIComponent(location.pathname),
+                );
+              else setError("Could not sign out. Try again.");
+            }}
+          >
+            Sign out
+          </Button>
+        )}
         <div className="page-heading">
           <div>
             <p className="eyebrow">A LITTLE ORDER, EVERY DAY</p>

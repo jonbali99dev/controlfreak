@@ -34,3 +34,5 @@ npm run test:e2e
 ```
 
 The browser suite uses a loopback-only signed synthetic identity and temporary local D1 state. It does not prove owner email-PIN sign-in or iOS installation. No inference API keys are used.
+
+Owner-only passkey authentication replaces email PIN for the preview; see the [owner preview and recovery runbook](docs/handoffs/owner-preview.md). The minimal login page is public; app routes, data and app assets require a verified owner session.

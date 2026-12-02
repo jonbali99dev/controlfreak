@@ -1,48 +1,70 @@
-# Owner-only Cloudflare preview
+# Owner-only passkey preview
 
-3 December 2026 (Australia/Sydney). PR #3 merged as `5dbf86b` after fresh `npm run check` (34 Worker/unit tests, lint, typecheck and build) and `npm run test:e2e` (19 passed). No app-code changes are needed for the initial deployment.
+3 December 2026 (Australia/Sydney). PR #3 merged as `5dbf86b`. Jon then selected built-in passkeys instead of Cloudflare Access/email PIN, confirmed hostname `controlfreak-preview.jonbali99dev.workers.dev`, and confirmed that the Cloudflare account is on **Workers Free**. The connection cannot independently read billing subscriptions (HTTP 403, missing Billing Read); no paid plan was enabled or upgraded. No Zero Trust enrollment or authentication vendor is needed.
 
-## Current state
+## Infrastructure and current rollout
 
-**Preview is not deployed. No working preview URL or signed-out HTTP result is claimed yet.** The account's Access APIs reject requests with HTTP 403, code 9999, `access.api.error.not_enabled`. The owner must complete Zero Trust onboarding. Hostname and owner-email choices are pending in the originating chat.
+- Cloudflare account: `d784094a1968ac2f658c476271c94cdd`
+- Dedicated Worker: `controlfreak-preview`
+- Separate D1: `controlfreak-owner-preview`, `8aa84f6f-d56b-4289-a9a2-215c428df3b8`, Oceania/Sydney
+- Migrations `0001_lists.sql`, `0002_imports.sql`, `0003_passkeys.sql` applied and tracked in `d1_migrations`
+- Synthetic seed: 1 project, 3 lists, 2 items; no personal data. [Seed SQL](../../scripts/owner-preview/seed.sql) was applied once; do not rerun it over edits.
+- Existing `overhead-sample-settings` database and unrelated Worker were not modified.
+- Passkey schema initially has no credentials, no sessions, no setup/recovery authorization. First visitors cannot claim ownership.
 
-Cloudflare account: `d784094a1968ac2f658c476271c94cdd`. Its existing Workers subdomain is `jonbali99dev`; the complete zone listing contains no custom domains. Proposed hostname, pending owner selection: `controlfreak-preview.jonbali99dev.workers.dev`. Proposed exact owner email, pending confirmation: the email displayed by the connected account. No policy granting that address has been created.
+At this commit, live upload/verification is in progress; the final observed rollout evidence will be appended below. Do not infer a working URL or signed-out verification merely from the selected hostname.
 
-Separate preview D1 created and independently read back:
+## Trust path and secrets
 
-- Name: `controlfreak-owner-preview`
-- ID: `8aa84f6f-d56b-4289-a9a2-215c428df3b8`
-- Location: Oceania, primary query served in Sydney
-- Applied/tracked migrations: `0001_lists.sql`, `0002_imports.sql`
-- Synthetic fixtures: 1 project, 3 lists, 2 items, 0 batches and 0 import previews
-- `PRAGMA foreign_key_check`: no violations
-- Existing `overhead-sample-settings` database was not modified. No app production database or resource was created or reused.
+Set `AUTH_MODE=passkey`, `APP_ORIGIN=https://controlfreak-preview.jonbali99dev.workers.dev`, and `PASSKEY_RP_ID=controlfreak-preview.jonbali99dev.workers.dev`. These are configuration values, not user credentials. Bind **only the separate preview D1** plus Static Assets. Require `run_worker_first=true` so private app assets cannot bypass authentication. Enable only the selected workers.dev hostname; keep version/preview aliases disabled. Default source configuration leaves hostnames disabled until explicitly enabled during deployment.
 
-The [seed SQL](../../scripts/owner-preview/seed.sql) contains only synthetic data. It was applied once to the new, empty preview database; do not rerun it over owner edits. Migration tracking uses the schema from the installed `cf` CLI. The `Preview groceries` import destination contains one separately seeded item, `Synthetic oats`; no Milk/Eggs import has been saved.
+Legacy Access remains a separate explicit mode. Missing mode plus passkey settings, blank modes and unknown modes fail closed. Passkey mode does not accept a legacy Access header/cookie as an owner session. There is no public signup, email reset, bearer-to-owner fallback or test authentication bypass.
 
-## Remaining setup
+The minimal `/auth` document and three exact login JS/CSS paths are public; the app shell, compiled app assets, manifests and API data remain private. Wrong-media/missing login assets fail closed rather than serving a private SPA fallback. Setup/recovery/session codes are 256-bit random tokens, hashed in D1. Session cookie `__Host-controlfreak` is Secure, HttpOnly, SameSite Strict, Path `/`, with a 24-hour lifetime. WebAuthn verifies exact origin, RP ID, challenge, signature, user presence and user verification. Registration uses a distinct random user handle for every candidate so an interrupted replacement does not overwrite the device's currently valid discoverable credential.
 
-1. Owner selects the hostname and confirms the exact allowlisted email. For a custom hostname, the selected domain must first be available in this Cloudflare account. The existing workers.dev hostname is a supported alternative for this personal preview.
-2. Owner completes Cloudflare Zero Trust onboarding using the Free plan. Cloudflare currently requires plan selection and may require payment details even for Free; the agent must not enter payment details or select a paid plan. Source: [Zero Trust setup](https://developers.cloudflare.com/cloudflare-one/setup/).
-3. Re-read Access organization, identity providers and applications. Enable a One-time PIN identity provider. Create a reusable Access policy allowing **only the confirmed email**. Create a self-hosted app covering the **entire selected hostname**, with only that policy and PIN provider. Read it back and verify no Everyone, email-domain, bypass or service-token allowance. Avoid changing other account-wide policies.
-4. Build the merged app with `CONTROLFREAK_D1_ID` set to the separate preview ID above. Use the pinned `cf` CLI and current `cloudflare.config.ts`, not a Wrangler config. Deploy only the dedicated `controlfreak-preview` Worker with real Access issuer/audience and the confirmed owner email in Worker secrets. Never upload fixture JWT signers or add an authentication bypass. Keep preview/version aliases disabled. If choosing workers.dev, enable that one hostname only after its Access application/policy is in place; otherwise keep workers.dev disabled and attach only the chosen protected custom domain. Keep default local configuration fail-closed.
-5. Verify deployment settings/bindings and read back Access application and policy. Send signed-out requests to `/`, `/todo`, `/shopping`, `/projects`, `/api/v1/workspace`, `/api/v1/batches`, import-preview routes, manifests and actual built asset paths. They must redirect to the correct Access login or deny access, never return private assets/data or accept writes. Invalid/forged identity must not bypass the Worker's own JWT check. Check disabled workers.dev/preview aliases for alternate access paths.
-6. Record the actual URL, deployed version, Access app/AUD, policy/provider IDs, preview binding, code revision, signed-out HTTP evidence and rollback state here. The owner then performs the following iPhone checks; do not claim those passed from desktop emulation.
+Challenges last five minutes and are consumed atomically with credential/session state. First enrollment consumes a one-hour operator-issued setup code. Recovery replaces the accepted public key, rotates the offline recovery code, increments the owner auth version and revokes prior sessions. Authentication attempts are limited to 10 per client IP/minute; only hashed client identifiers are retained for those buckets. No codes or credential payloads enter application logs or Git.
 
-Cloudflare documents Access protection for workers.dev deployment, version and preview URLs: [workers.dev access](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/). No public hostname should be enabled without that protection.
+## Operator provisioning and recovery
+
+Only perform provisioning for an independently confirmed owner. Never use first-visitor enrollment or a publicly accessible reset endpoint.
+
+1. Read `SELECT auth_version FROM auth_owner WHERE id=1` and whether credentials exist from the **preview** D1. Never assume a version from an older run.
+2. For first enrollment with **no credential**, run `node scripts/provision-passkey.mjs bootstrap EXPECTED_VERSION /tmp/controlfreak-setup-private.json`.
+3. If already enrolled and the owner lost their recovery code or a registration/recovery response was lost, use **recovery**, not bootstrap: `node scripts/provision-passkey.mjs recovery EXPECTED_VERSION /tmp/controlfreak-recovery-private.json`. This preserves the working passkey while issuing fresh recovery authorization. It invalidates the prior recovery/setup codes, outstanding challenges and sessions.
+4. The script makes no network call. It writes a new private file (0600, refuses overwrite), containing the raw code and a `body.batch` of SQL statements. Keep the code out of Git, diagnostics and command arguments. Submit the complete `body` as **one D1 batch** to the explicit preview database. Its version/existing-credential guards abort stale or wrong-mode provisioning. Never execute a partly selected SQL list.
+5. Independently read back the expected next auth version and authorization presence. Share the code privately with the owner only after confirming the rollout and hostname. Bootstrap expires in one hour. Recovery authorization is one-use and remains valid until consumed or replaced, like the offline recovery code.
+6. Delete private provisioning files after delivery/consumption. A re-provision increments the version again; do not reuse an older code or change a guessed version to force it through.
+
+When registration committed but its HTTP response was lost, **Sign in with passkey** remains available without reloading. The new device credential can still log in, but the offline recovery code from that response may be unavailable. Use the independently authorized operator recovery procedure above to obtain a new saved recovery code. No server endpoint can retrieve an existing raw recovery code.
+
+## Reproduce build and verification
+
+```sh
+npm ci --cache /tmp/controlfreak-npm-cache
+npm run check
+npm run test:e2e
+```
+
+Run build and browser tests sequentially. Dev, preview and build all prepare the pinned, locally served WebAuthn browser bundle. No CDN script, email provider or inference key is used. `scripts/test-preview.mjs` is loopback-only: Access fixture on port 3000, passkey fixture on localhost:3001, ephemeral signer/test control server on 4319. The reset endpoint and known setup code exist **only in that disposable harness**, never the deployed Worker.
+
+For connector deployment without exposing the connector's credentials, `node scripts/prepare-owner-deploy.mjs /tmp/controlfreak-owner-deploy.json` packages the tested build, full manifest and explicit preview metadata. Use the documented Cloudflare direct-asset upload session and its short-lived upload JWT, then attach the completion token in multipart Worker metadata. Do not print upload tokens. Read back bindings and asset routing before enabling the hostname. No temporary account or paid deployment command is used.
+
+After the fresh security review fix pass: **44 Worker/unit tests and 22 E2E tests pass**, plus lint, typecheck and the production build. Tests cover real native WebAuthn with a virtual authenticator, bootstrap/login/recovery, still-live old-session revocation, challenge replay/expiry, current-version operator recovery, no private SPA fallback, distinct user handles, explicit trust modes, lost committed enrollment responses, unavailable status, import persistence and the original 19 mobile/import tests. The reviewer identified five Important issues; all were fixed with regression evidence or the completed operator handoff. Physical iPhone/iCloud/device-provider behavior and live routing are separate checks.
+
+Deferred minors: logout network failure currently escapes the click handler; unknown auth routes/methods return a `NOT_FOUND` body with HTTP 200; expired session rows remain until logout/recovery (they cannot authenticate). The prior internal-only malformed narrow-actor validation minor also remains gated before any external MCP adapter is enabled. No direct Dot write eligibility is claimed.
 
 ## Owner iPhone acceptance
 
-After the agent supplies the verified deployed URL:
+After the agent supplies the verified deployed URL and private setup code:
 
-1. In iPhone Safari, open the supplied `/shopping` URL. Enter the confirmed owner email, request the PIN and enter it yourself. Confirm the app loads and shows **Preview groceries** and **Synthetic oats**. Record whether PIN delivery and authentication worked. A different identity must not get access.
-2. Use Safari's **Add to Home Screen** from `/shopping`. Launch the new icon and record whether it opens Shopping in standalone mode, retains/re-establishes the owner session and has a usable bottom inset. Repeat from `/todo` and `/projects` if you want all three entries; they should share data and have distinct start routes. Record device, iOS version and any sign-in loop.
-3. Ask your existing Dot chat: “Export two selected shopping additions for Controlfreak: Milk, quantity 2 L; Eggs, quantity 12. Return only version 1 JSON operations using shopping.add. I will paste and review in Preview groceries. Do not claim it was saved.”
-4. In the Home Screen app, choose **Import list**, select **Shopping / Preview groceries [preview-groceries]**, paste Dot's JSON and select **Review changes**. Confirm only Milk · 2 L and Eggs · 12 appear in the review, then **Apply import**. Record the actual receipt ID.
-5. Close the receipt dialog, reload, and verify exactly one Milk and one Eggs item alongside the separate seeded oats. If an apply response is lost, retry the same open review rather than generating a new import. Optionally test **Undo import** before closing: all imported additions should archive together, and a later manual edit should block undo.
+1. In iPhone Safari, open `/auth?returnTo=/shopping`. Enter the private setup code, choose **Create owner passkey**, and approve your device's Face ID/Touch ID/screen-lock prompt. Save the displayed recovery code in a password manager or another safe offline place, confirm **I saved my recovery code**, then **Open Controlfreak**. There is no email PIN step.
+2. Confirm **Preview groceries** and the separately seeded **Synthetic oats** appear. Use **Sign out** and sign back in with your passkey. A different/unregistered device credential must not get app data.
+3. Use Safari **Add to Home Screen** from `/shopping`. Launch the icon and record standalone launch, session behavior and bottom inset. `/todo` and `/projects` have their own manifests/start routes and share the same data; install them from their corresponding routes if desired. Actual iCloud passkey synchronization/recovery behavior must be tested on your device, not inferred from Chromium emulation.
+4. Ask Dot: “Export two selected shopping additions for Controlfreak: Milk, quantity 2 L; Eggs, quantity 12. Return only version 1 JSON operations using shopping.add. I will paste and review in Preview groceries. Do not claim it was saved.”
+5. In the Home Screen app, choose **Import list** → **Shopping / Preview groceries [preview-groceries]**, paste Dot's JSON, review exactly Milk · 2 L and Eggs · 12, then apply. Record the actual receipt. Reload and confirm one of each beside oats. Retry a lost response in the same review; do not create another import to resolve uncertainty.
 
-This checks a **Dot-generated paste import**. It does not prove direct Work/Dot MCP write eligibility, which remains a separate Milestone 0 gate.
+This is a Dot-generated **paste import**, not proof of direct MCP writes. Report device/iOS version and whether enrollment, sign-in, Home Screen launch and import passed.
 
 ## Rollback
 
-If any signed-out check exposes app content or writes, disable the preview hostname immediately and preserve the database for diagnosis; do not weaken Access or replace the owner policy with bypass. Before changing an existing Worker, retain its previous deployed version/settings. This is a dedicated preview Worker/database: code rollback must not modify unrelated Workers, production data or account policies. Deleting the seeded database is not necessary to disable the preview.
+If a live signed-out test exposes private app content/data or accepts a write, immediately disable only this Worker's hostname and keep the database for diagnosis. Do not weaken authentication or enable Access bypass. Record the previous deployed Worker version before replacing an existing deployment. Code rollback does not restore D1; preserve migrations and existing credentials, and use the guarded operator recovery process if an independently verified owner needs access restored. Do not delete the database or alter unrelated account resources.
