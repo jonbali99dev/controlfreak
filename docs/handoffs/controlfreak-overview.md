@@ -64,3 +64,7 @@ Final verification after review: `npm run check` passed (lint, typecheck, 13 Vit
 
 
 Fresh review found authenticated manifest credentials, missing in-editor sign-in, repeated date formatting, focus-refresh retry instability, same-key receipt races, optimistic completion rollback, stale reads, midnight rollover, invisible reorder neighbors, and archived chat destinations. All were addressed in one fix pass. Regression tests cover browser manifest requests via Chrome DevTools, the preserved draft/sign-in link, lost responses with focus refresh in both editor and quick entry, controlled real-D1 commit interleaving, two-tab completion conflicts, held stale responses, fake-clock Sydney midnight, sibling-only ordering, and archived chat targets. Date formatters are reused and due counts memoized by workspace/date. No minor findings were deferred.
+
+## Milestone 2 addition
+
+Paste-and-review and revision-guarded import undo are now implemented; see [Dot export and import runbook](dot-export.md) and [Milestone 2 verification](milestone-2-imports.md). Apply `migrations/0002_imports.sql` after `0001` in each isolated environment. The local migration script applies both in order; the E2E harness starts a fresh in-memory D1 with both migrations. No production or preview resources were provisioned. Hosted owner login and physical iOS verification remain pending. Direct MCP/OAuth remains gated on actual Work/Dot eligibility.

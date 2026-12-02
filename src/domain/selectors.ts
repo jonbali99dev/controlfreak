@@ -59,3 +59,25 @@ export function listIsVisible(state: Workspace, listId: string): boolean {
 }
 export const visibleItems = (state: Workspace) =>
   state.items.filter((x) => !x.archivedAt && listIsVisible(state, x.listId));
+
+// Include ancestry and stable ID so identically named lists remain distinguishable.
+export function listDestinationLabel(
+  state: Pick<Workspace, "lists" | "projects">,
+  id: string,
+): string {
+  const list = state.lists.find((x) => x.id === id);
+  if (!list) return id;
+  const parent = state.lists.find((x) => x.id === list.parentId);
+  const project = state.projects.find((x) => x.id === list.projectId);
+  return (
+    [
+      list.kind === "shopping" ? "Shopping" : "To Do",
+      ...(project ? [project.code + " · " + project.title] : []),
+      ...(parent ? [parent.title] : []),
+      list.title,
+    ].join(" / ") +
+    " [" +
+    list.id +
+    "]"
+  );
+}

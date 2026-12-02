@@ -37,6 +37,7 @@ import {
   visibleItems,
 } from "../domain/selectors";
 import { Button } from "./components/ui/button";
+import { ImportDialog } from "./import/ImportDialog";
 import { Dialog } from "./components/ui/dialog";
 type Editor = {
   entity: Entity;
@@ -74,6 +75,7 @@ export function App() {
   const [projectId, setProjectId] = useState<string | null>(
     () => location.pathname.split("/")[2] || null,
   );
+  const [importOpen, setImportOpen] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [quick, setQuick] = useState("");
   const [error, setError] = useState("");
@@ -400,6 +402,15 @@ export function App() {
           <span /> PRIVATE SPACE
         </span>
       </header>
+      {importOpen && (
+        <ImportDialog
+          lists={state.lists.filter((x) => listIsVisible(state, x.id))}
+          projects={state.projects}
+          initialDestination={actualSelected?.id}
+          onClose={() => setImportOpen(false)}
+          onChanged={load}
+        />
+      )}
       <main>
         <div className="page-heading">
           <div>
@@ -423,6 +434,15 @@ export function App() {
             SYDNEY
           </span>
         </div>
+        {loaded && (
+          <Button
+            variant="outline"
+            onClick={() => setImportOpen(true)}
+            disabled={busy || expired}
+          >
+            Import list
+          </Button>
+        )}
         {error && !editor && (
           <div role="alert" className="error">
             {error}
