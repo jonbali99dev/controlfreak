@@ -59,7 +59,24 @@ export async function applyBatch(
     return JSON.parse(prior.receipt);
   }
   const before = await readWorkspace(db);
-  const after = applyOperations(before, actor, batch);
+  let after: Workspace;
+  try {
+    after = applyOperations(before, actor, batch);
+  } catch (error) {
+    // A same-key writer may commit between the receipt lookup and workspace read.
+    const committed = await db
+      .prepare(
+        "SELECT fingerprint,receipt FROM batch_history WHERE actor_id=? AND request_id=?",
+      )
+      .bind(actor.id, requestId)
+      .first<{ fingerprint: string; receipt: string }>();
+    if (committed) {
+      if (committed.fingerprint !== fingerprint)
+        throw new ActionError("IDEMPOTENCY_CONFLICT");
+      return JSON.parse(committed.receipt);
+    }
+    throw error;
+  }
   const receipt: BatchReceipt = {
     batchId: crypto.randomUUID(),
     appliedCount: batch.operations.length,

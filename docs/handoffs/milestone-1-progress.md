@@ -21,3 +21,12 @@ Ruling: pin compatibility date to 2026-07-30, the installed stable workerd/Minif
 Hosted preview blocked by missing HTTP preview capability and Cloudflare Access not enabled (observed 403). User reports no HTTP Previews UI. SSH is enabled; no forwarding tool offered. Actual iOS device unavailable.
 
 All six phone-browser tests pass. `npm run check` passed with 10 domain/auth/D1 tests and production build. Ready for fresh whole-branch review; no merge or deployment performed.
+
+
+Final review completed by a fresh reviewer on f70dd7e. One fix pass addressed all ten important findings: authenticated manifests, draft reauthentication link, date-count aggregation, body/key retention across refresh, receipt reconciliation on overlapping identical retries, authoritative conflict completion, read sequencing, visible-screen midnight rollover, visible sibling reordering, and active chat destinations. Unit and browser regressions reproduced failures before fixes; acceptance assertions use server-confirmed checks rather than racing controlled checkboxes. No deferred minor findings.
+
+Ruling superseded: current Cloudflare cf docs were available at the canonical URL after the /index.md URL failed. Replaced the initial deployment metadata stub and Wrangler config with real cf defineConfig + Cloudflare Vite plugin. This now matches the plan. The tested release candidates are pinned; future upgrades require verification. No remote resources were created.
+
+Design rulings remaining: workspace CAS/per-record revisions and touched-row upserts, 2000-record bound, compatibility date matching the installed stable test runtime, and explicit unavailable hosted/iOS checks. Review set aside only later-milestone integrations and unavailable owner/iOS surfaces; those stay pending rather than being represented as passed.
+
+Final completion evidence: `npm run check` passed (lint, TypeScript, 13 Vitest tests, current cf build); `npm run test:e2e` passed 12/12 on the final built bundle. `npm run db:local` applied 0001_lists.sql successfully; `npm run types` generated .cloudflare/types/index.d.ts. `npm run preview` started Vite on port 3000; unauthenticated API returned HTTP 503 AUTH_NOT_CONFIGURED with secrets absent. Development subprocesses were stopped before final browser run. `git diff --check` passed. Hosted owner authentication and physical iOS tests remain pending. No outstanding code-review findings; no minor findings deferred.

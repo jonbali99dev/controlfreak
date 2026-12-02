@@ -22,7 +22,7 @@ npm run test:e2e
 
 Phone browser tests cover custom parent/sublist creation, one master record, date edits/counts, completion, moving, archive/restore, Shopping across full-route reloads, project/chat edits and flags, session expiry/recovery, unauthorized API access, cross-origin rejection, lost-save retries, 320/390/430px layouts, and distinct manifests. Screenshots are generated under `test-results/` and not committed. Actual iOS Home Screen installation, Safari auth persistence and email PIN delivery remain **not tested**: no physical iPhone or owner Access session is exposed here.
 
-For local Cloudflare development with a real Access identity:
+For local Cloudflare development with a real Access identity (this Cloud sandbox also needs `XDG_CONFIG_HOME=/tmp/controlfreak-config`):
 
 ```sh
 cp .env.example .dev.vars
@@ -42,15 +42,15 @@ To finish the private phone preview:
 
 1. In Cloudflare Zero Trust, enable Access using the Free plan and choose a team name. Enable One-time PIN as a login method. Confirm the exact owner email. Do not allow Everyone or a whole email domain.
 2. Select an existing Cloudflare-managed domain and a dedicated preview hostname. Create an Access self-hosted application covering the **whole hostname**, all paths, with a single allow policy for that email. Record its application audience (AUD).
-3. Create a separate preview D1 database on the Free tier. Replace the placeholder database ID in `wrangler.jsonc`. Keep production in a separate binding/config/database. Apply `migrations/0001_lists.sql` remotely to the preview database only.
-4. Set `ACCESS_TEAM_DOMAIN=https://TEAM.cloudflareaccess.com`, `ACCESS_AUD` and `OWNER_EMAIL` as Worker variables. Bind the protected preview hostname as a custom domain. Keep workers.dev and preview aliases disabled. Deploy the production build using Wrangler after reviewing the concrete account/hostname config.
+3. Create a separate preview D1 database on the Free tier. Set `CONTROLFREAK_D1_ID` in the build/deployment shell to the real preview database ID. The synthetic UUID in `cloudflare.config.ts` is for local development only. Keep production in a separate binding/config/database. Apply `migrations/0001_lists.sql` remotely to the preview database only.
+4. Set the declared Worker secrets `ACCESS_TEAM_DOMAIN=https://TEAM.cloudflareaccess.com`, `ACCESS_AUD` and `OWNER_EMAIL`. Bind the protected preview hostname as a custom domain. Keep workers.dev and preview aliases disabled. Build/deploy using the current `cf` CLI after reviewing the concrete account/hostname config. Remote migrations use `cf d1 migrations apply DATABASE_ID --dir migrations` (without `--local`), only for the reviewed preview database.
 5. Verify signed-out assets/API are blocked, owner email PIN sign-in works, a different identity is denied, a write survives reload and alternate routes/hostnames cannot bypass the owner policy. Repeat acceptance on an actual iPhone. Install each entry separately from its entry route in Safari and verify standalone launch, distinct icons/starts, shared data, reauthentication and bottom inset.
 
 An SSH forward can show the local app on a desktop; it does not create a phone-accessible hosted URL. SSH is already enabled here. For connection details use this task's current environment ID and freshly verified host fingerprint; do not reuse IDs or keys from another chat.
 
 ## Design rulings / limits
 
-- `wrangler.jsonc` is the CLI's actual schema-validated deployment file; `cloudflare.config.ts` records the deployment contract. No unsupported CLI API is fabricated.
+- `cloudflare.config.ts` is a real typed `defineConfig` configuration for the current `cf` CLI and Cloudflare Vite plugin 2.0 release candidate. Dependencies are pinned to the tested release candidates. `npm run build` builds both Worker and assets to `.cloudflare/output/`; tests run that actual built Worker bundle. The earlier Wrangler configuration stub was removed after checking current documentation. Worker binding types are inferred from this config. `npm run types` generates optional local declarations; `npm run db:local` applies migrations using the same local binding ID. Future CLI/runtime upgrades need a new build and flow verification.
 - Compatibility date `2026-07-30` matches the installed stable Miniflare/workerd runtime. Today's date was rejected as unsupported by that runtime. Upgrade the stable runtime and compatibility date together after testing.
 - Initial workspace limit is 2,000 records; batch limit 25 operations / 16 KiB. Workspace CAS serializes writers. Only touched rows are upserted; history stores private before/after snapshots in D1, never diagnostics/Git. Larger datasets need audit retention and pagination planning.
 - Drafts are in memory, not durable offline storage. Keep the existing tab open during reauthentication. No service worker caches private lists.
@@ -60,4 +60,7 @@ An SSH forward can show the local app on a desktop; it does not create a phone-a
 
 Implementation checks and fresh review results are recorded below before committing. Hosted owner preview and actual iOS checks remain pending as above; local signed synthetic preview is a separate verification surface.
 
-Observed verification before review: `npm run check` passed (lint, typecheck, 10 Vitest tests, production build). `npm run test:e2e` passed all 6 tests against the JWT-authenticated local preview, including 320/390/430px sweep and all three manifests. Browser bundle: 318.35 kB (100.51 kB gzip), CSS 11.68 kB. No live owner authentication or real iOS install is claimed.
+Final verification after review: `npm run check` passed (lint, typecheck, 13 Vitest tests, production build). `npm run test:e2e` passed all 12 tests against the JWT-authenticated local preview, including 320/390/430px sweep and all three manifests. Browser bundle: 319.06 kB (100.73 kB gzip), CSS 11.68 kB. No live owner authentication or real iOS install is claimed.
+
+
+Fresh review found authenticated manifest credentials, missing in-editor sign-in, repeated date formatting, focus-refresh retry instability, same-key receipt races, optimistic completion rollback, stale reads, midnight rollover, invisible reorder neighbors, and archived chat destinations. All were addressed in one fix pass. Regression tests cover browser manifest requests via Chrome DevTools, the preserved draft/sign-in link, lost responses with focus refresh in both editor and quick entry, controlled real-D1 commit interleaving, two-tab completion conflicts, held stale responses, fake-clock Sydney midnight, sibling-only ordering, and archived chat targets. Date formatters are reused and due counts memoized by workspace/date. No minor findings were deferred.

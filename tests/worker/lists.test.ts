@@ -183,3 +183,72 @@ describe("list domain", () => {
     ).toThrow();
   });
 });
+
+it("rejects a chat link to an archived project", () => {
+  const state = run(emptyWorkspace(), [
+    {
+      op: "projects.create",
+      id: "archived",
+      data: { title: "Archived", code: "old" },
+    },
+    { op: "projects.archive", id: "archived", expectedRevision: 1 },
+  ]);
+  expect(() =>
+    run(state, [
+      {
+        op: "chats.create",
+        id: "lost-chat",
+        data: {
+          title: "old_Notes",
+          url: "https://chatgpt.com/c/synthetic",
+          projectId: "archived",
+          confirmed: true,
+        },
+      },
+    ]),
+  ).toThrow("ARCHIVED_DESTINATION");
+});
+
+it("aggregates due counts once for parent lists and hides archived ancestors", async () => {
+  const { dueCounts } = await import("../../src/domain/selectors");
+  const state = run(emptyWorkspace(), [
+    {
+      op: "lists.create",
+      id: "counts-parent",
+      data: { title: "Parent", kind: "todo" },
+    },
+    {
+      op: "lists.create",
+      id: "counts-child",
+      data: { title: "Child", kind: "todo", parentId: "counts-parent" },
+    },
+    {
+      op: "items.create",
+      id: "counts-a",
+      data: { title: "Due", listId: "counts-child", dueDate: "2026-12-02" },
+    },
+    {
+      op: "items.create",
+      id: "counts-b",
+      data: {
+        title: "Done",
+        listId: "counts-parent",
+        dueDate: "2026-12-03",
+        completed: true,
+      },
+    },
+    {
+      op: "items.create",
+      id: "counts-c",
+      data: { title: "Later", listId: "counts-parent", dueDate: "2026-12-04" },
+    },
+  ]);
+  const counts = dueCounts(state, "2026-12-03");
+  expect(counts.all).toBe(1);
+  expect(counts.byList.get("counts-parent")).toBe(1);
+  expect(counts.byList.get("counts-child")).toBe(1);
+  const archived = run(state, [
+    { op: "lists.archive", id: "counts-parent", expectedRevision: 1 },
+  ]);
+  expect(dueCounts(archived, "2026-12-03").all).toBe(0);
+});

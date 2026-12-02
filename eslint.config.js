@@ -5,6 +5,7 @@ export default ts.config(
   {
     ignores: [
       "dist/**",
+      ".cloudflare/**",
       "node_modules/**",
       "worker-configuration.d.ts",
       "test-results/**",

@@ -1,6 +1,5 @@
 // Loopback-only integration harness. Never deploy this fixture signer or its keys.
 import { Miniflare } from "miniflare";
-import { build } from "esbuild";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { resolve, extname } from "node:path";
@@ -29,14 +28,6 @@ const issuerServer = createServer(async (req, res) => {
   }
 });
 await new Promise((resolve) => issuerServer.listen(4319, "127.0.0.1", resolve));
-const bundle = await build({
-  entryPoints: ["src/worker/index.ts"],
-  bundle: true,
-  format: "esm",
-  write: false,
-  platform: "browser",
-  target: "es2022",
-});
 const mime = {
   ".html": "text/html",
   ".js": "text/javascript",
@@ -49,7 +40,10 @@ const mf = new Miniflare({
   host: "127.0.0.1",
   port: 3000,
   modules: true,
-  script: bundle.outputFiles[0].text,
+  script: await readFile(
+    ".cloudflare/output/v1/workers/default/bundle/index.js",
+    "utf8",
+  ),
   compatibilityDate: "2026-07-30",
   d1Databases: ["DB"],
   bindings: {
@@ -60,8 +54,15 @@ const mf = new Miniflare({
   serviceBindings: {
     ASSETS: async (request) => {
       const path = new URL(request.url).pathname;
-      const file = resolve("dist", "." + path);
-      if (!file.startsWith(resolve("dist") + "/"))
+      const file = resolve(
+        ".cloudflare/output/v1/workers/default/assets",
+        "." + path,
+      );
+      if (
+        !file.startsWith(
+          resolve(".cloudflare/output/v1/workers/default/assets") + "/",
+        )
+      )
         return new Response("Not found", { status: 404 });
       try {
         return new Response(await readFile(file), {
@@ -70,9 +71,14 @@ const mf = new Miniflare({
           },
         });
       } catch {
-        return new Response(await readFile("dist/index.html"), {
-          headers: { "Content-Type": "text/html" },
-        });
+        return new Response(
+          await readFile(
+            ".cloudflare/output/v1/workers/default/assets/index.html",
+          ),
+          {
+            headers: { "Content-Type": "text/html" },
+          },
+        );
       }
     },
   },

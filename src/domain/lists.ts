@@ -234,6 +234,11 @@ export function applyOperations(
           !listIsVisible(state, state.items.find((x) => x.id === op.id)!.listId)
         )
           throw new ActionError("ARCHIVED_DESTINATION");
+        if (entity === "chats") {
+          const chat = state.chats.find((x) => x.id === op.id)!;
+          if (state.projects.find((x) => x.id === chat.projectId)?.archivedAt)
+            throw new ActionError("ARCHIVED_DESTINATION");
+        }
         if (entity === "lists") {
           const list = state.lists.find((x) => x.id === op.id)!;
           if (list.parentId && !listIsVisible(state, list.parentId))

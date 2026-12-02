@@ -158,3 +158,66 @@ describe("D1 atomic service", () => {
     expect((await readWorkspace(db)).items).toHaveLength(2);
   });
 });
+
+it("reconciles an identical retry whose receipt lookup overlaps a commit", async () => {
+  const batch = {
+    version: 1 as const,
+    operations: [
+      {
+        op: "items.create" as const,
+        id: "receipt-race",
+        data: { title: "Same request", listId: "home" },
+      },
+    ],
+  };
+  let first = true;
+  let committed: Awaited<ReturnType<typeof applyBatch>> | undefined;
+  const racingDb = new Proxy(db, {
+    get(target, key) {
+      if (key === "prepare")
+        return (sql: string) => {
+          const stmt = target.prepare(sql);
+          if (!sql.startsWith("SELECT fingerprint,receipt")) return stmt;
+          return new Proxy(stmt, {
+            get(statement, property) {
+              if (property === "bind")
+                return (...values: unknown[]) => {
+                  const bound = statement.bind(...values);
+                  return new Proxy(bound, {
+                    get(query, method) {
+                      if (method === "first")
+                        return async () => {
+                          const result = await query.first();
+                          if (first) {
+                            first = false;
+                            committed = await applyBatch(
+                              db,
+                              actor,
+                              batch,
+                              "receipt-race-key",
+                            );
+                          }
+                          return result;
+                        };
+                      const value = Reflect.get(query, method);
+                      return typeof value === "function"
+                        ? value.bind(query)
+                        : value;
+                    },
+                  });
+                };
+              const value = Reflect.get(statement, property);
+              return typeof value === "function"
+                ? value.bind(statement)
+                : value;
+            },
+          });
+        };
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  expect(await applyBatch(racingDb, actor, batch, "receipt-race-key")).toEqual(
+    committed,
+  );
+});

@@ -1,10 +1,11 @@
 import { ActionError, type ActionBatch } from "../domain/contracts";
-import { browserActor, type AuthEnv } from "./browser-auth";
+import { browserActor } from "./browser-auth";
 import { applyBatch, readWorkspace } from "./service";
-export interface Env extends AuthEnv {
-  DB: D1Database;
-  ASSETS: Fetcher;
-}
+// Infer bindings directly from the typed deployment configuration.
+import type { InferEnv, UnwrapConfig } from "cf/config";
+import type config from "../../cloudflare.config";
+type WorkerConfig = UnwrapConfig<UnwrapConfig<typeof config>["worker"]>;
+export type Env = InferEnv<WorkerConfig>;
 const headers = {
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",

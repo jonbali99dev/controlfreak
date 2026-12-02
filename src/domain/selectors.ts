@@ -6,18 +6,46 @@ export const emptyWorkspace = (): Workspace => ({
   items: [],
   chats: [],
 });
-export function groupsDates(
+const sydneyFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Australia/Sydney",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+export const sydneyToday = (instant = new Date().toISOString()) =>
+  sydneyFormatter.format(new Date(instant));
+export function groupDueDate(dueDate: string | null, today: string) {
+  return !dueDate
+    ? "Unscheduled"
+    : dueDate < today
+      ? "Overdue"
+      : dueDate === today
+        ? "Today"
+        : "Upcoming";
+}
+export const groupsDates = (
   dueDate: string | null,
   instant = new Date().toISOString(),
-) {
-  if (!dueDate) return "Unscheduled";
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Australia/Sydney",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(instant));
-  return dueDate < today ? "Overdue" : dueDate === today ? "Today" : "Upcoming";
+) => groupDueDate(dueDate, sydneyToday(instant));
+export function dueCounts(state: Workspace, today: string) {
+  const byList = new Map<string, number>();
+  const lists = new Map(state.lists.map((list) => [list.id, list]));
+  let all = 0;
+  for (const item of visibleItems(state)) {
+    const list = lists.get(item.listId)!;
+    if (
+      list.kind !== "todo" ||
+      item.completed ||
+      !item.dueDate ||
+      item.dueDate > today
+    )
+      continue;
+    all++;
+    byList.set(list.id, (byList.get(list.id) || 0) + 1);
+    if (list.parentId)
+      byList.set(list.parentId, (byList.get(list.parentId) || 0) + 1);
+  }
+  return { all, byList };
 }
 export function listIsVisible(state: Workspace, listId: string): boolean {
   const list = state.lists.find((x) => x.id === listId);

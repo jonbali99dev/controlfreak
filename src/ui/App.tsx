@@ -3,6 +3,7 @@ import {
   useEffect,
   useState,
   useRef,
+  useMemo,
   type FormEvent,
 } from "react";
 import {
@@ -29,7 +30,9 @@ import {
 } from "../domain/contracts";
 import {
   emptyWorkspace,
-  groupsDates,
+  groupDueDate,
+  sydneyToday,
+  dueCounts,
   listIsVisible,
   visibleItems,
 } from "../domain/selectors";
@@ -52,7 +55,17 @@ function route(): "todo" | "projects" | "shopping" {
       : "todo";
 }
 export function App() {
-  const pending = useRef<{ signature: string; key: string } | null>(null);
+  const pending = useRef<{
+    signature: string;
+    key: string;
+    operations: Operation[];
+  } | null>(null);
+  const loadSequence = useRef(0);
+  const [today, setToday] = useState(() => sydneyToday());
+  useEffect(() => {
+    const timer = setInterval(() => setToday(sydneyToday()), 1000);
+    return () => clearInterval(timer);
+  }, []);
   const [quickId, setQuickId] = useState(newId);
   const [view, setView] = useState(route);
   const [state, setState] = useState<Workspace>(emptyWorkspace);
@@ -69,8 +82,10 @@ export function App() {
   const [archive, setArchive] = useState(false);
   const [filter, setFilter] = useState("all");
   const load = useCallback(async () => {
+    const sequence = ++loadSequence.current;
     try {
       const response = await fetch("/api/v1/workspace", { redirect: "manual" });
+      if (sequence !== loadSequence.current) return;
       if (
         response.status === 401 ||
         response.status === 403 ||
@@ -82,12 +97,16 @@ export function App() {
       }
       if (!response.ok) throw Error("Connection unavailable. Try again.");
       const data = (await response.json()) as Workspace;
-      setState(data);
+      if (sequence !== loadSequence.current) return;
+      setState((current) =>
+        data.revision >= current.revision ? data : current,
+      );
       setLoaded(true);
       setExpired(false);
       setError("");
     } catch {
-      setError("Connection unavailable. Your unsaved draft is still here.");
+      if (sequence === loadSequence.current)
+        setError("Connection unavailable. Your unsaved draft is still here.");
     }
   }, []);
   useEffect(() => {
@@ -115,6 +134,7 @@ export function App() {
   useEffect(() => {
     const element = document.createElement("link");
     element.rel = "manifest";
+    element.crossOrigin = "use-credentials";
     element.href = `/manifests/${view}.webmanifest`;
     document.head.appendChild(element);
     document.title = `${labels[view]} · Controlfreak`;
@@ -133,9 +153,22 @@ export function App() {
     if (busy || expired) return false;
     setBusy(true);
     setError("");
-    const signature = JSON.stringify(operations);
+    ++loadSequence.current;
+    // Position is presentation metadata; preserve the original body/key on retries
+    // even when a focus refresh has observed the committed creation.
+    const signature = JSON.stringify(
+      operations.map((op) =>
+        op.op.endsWith(".create") && "data" in op
+          ? { ...op, data: { ...op.data, position: undefined } }
+          : op,
+      ),
+    );
     if (pending.current?.signature !== signature)
-      pending.current = { signature, key: newId() };
+      pending.current = {
+        signature,
+        key: newId(),
+        operations: structuredClone(operations),
+      };
     try {
       const response = await fetch("/api/v1/batches", {
         method: "POST",
@@ -143,7 +176,10 @@ export function App() {
           "Content-Type": "application/json",
           "Idempotency-Key": pending.current.key,
         },
-        body: JSON.stringify({ version: 1, operations }),
+        body: JSON.stringify({
+          version: 1,
+          operations: pending.current.operations,
+        }),
         redirect: "manual",
       });
       if (
@@ -192,20 +228,7 @@ export function App() {
       },
     ]);
   async function completeItem(item: Item) {
-    setState((current) => ({
-      ...current,
-      items: current.items.map((row) =>
-        row.id === item.id ? { ...row, completed: !item.completed } : row,
-      ),
-    }));
-    if (!(await change("items", item, { completed: !item.completed }))) {
-      setState((current) => ({
-        ...current,
-        items: current.items.map((row) =>
-          row.id === item.id ? { ...row, completed: item.completed } : row,
-        ),
-      }));
-    }
+    await change("items", item, { completed: !item.completed });
   }
   const archiveRecord = async (
     entity: Entity,
@@ -264,16 +287,9 @@ export function App() {
       return item.listId === selected || list.parentId === selected;
     }),
   );
+  const counts = useMemo(() => dueCounts(state, today), [state, today]);
   const dueCount = (list?: List) =>
-    visibleItems(state).filter((item) => {
-      const parent = state.lists.find((x) => x.id === item.listId)!;
-      return (
-        parent.kind === "todo" &&
-        !item.completed &&
-        ["Overdue", "Today"].includes(groupsDates(item.dueDate)) &&
-        (!list || item.listId === list.id || parent.parentId === list.id)
-      );
-    }).length;
+    list ? counts.byList.get(list.id) || 0 : counts.all;
   const destination = actualSelected || activeLists.find((x) => !x.parentId);
   async function addQuick(event: FormEvent) {
     event.preventDefault();
@@ -298,7 +314,7 @@ export function App() {
       setQuickId(newId());
     }
   }
-  const itemRow = (item: Item) => {
+  const itemRow = (item: Item, siblings: Item[] = currentItems) => {
     const list = state.lists.find((x) => x.id === item.listId)!;
     return (
       <div
@@ -334,8 +350,8 @@ export function App() {
             variant="ghost"
             size="icon"
             aria-label={`Move ${item.title} up`}
-            disabled={busy || expired || currentItems[0]?.id === item.id}
-            onClick={() => void reorder("items", item, -1, currentItems)}
+            disabled={busy || expired || siblings[0]?.id === item.id}
+            onClick={() => void reorder("items", item, -1, siblings)}
           >
             <ArrowUp size={14} />
           </Button>
@@ -343,8 +359,8 @@ export function App() {
             variant="ghost"
             size="icon"
             aria-label={`Move ${item.title} down`}
-            disabled={busy || expired || currentItems.at(-1)?.id === item.id}
-            onClick={() => void reorder("items", item, 1, currentItems)}
+            disabled={busy || expired || siblings.at(-1)?.id === item.id}
+            onClick={() => void reorder("items", item, 1, siblings)}
           >
             <ArrowDown size={14} />
           </Button>
@@ -687,7 +703,7 @@ export function App() {
                         {currentItems.filter((x) => !x.completed).length}
                       </span>
                     </div>
-                    {currentItems.map(itemRow)}
+                    {currentItems.map((item) => itemRow(item))}
                   </section>
                 ) : (
                   <div className="empty">
@@ -779,7 +795,14 @@ export function App() {
                         aria-label="Move list left"
                         disabled={busy || expired}
                         onClick={() =>
-                          void reorder("lists", actualSelected, -1, activeLists)
+                          void reorder(
+                            "lists",
+                            actualSelected,
+                            -1,
+                            activeLists.filter(
+                              (x) => x.parentId === actualSelected.parentId,
+                            ),
+                          )
                         }
                       >
                         <ArrowUp size={16} />
@@ -789,7 +812,14 @@ export function App() {
                         aria-label="Move list right"
                         disabled={busy || expired}
                         onClick={() =>
-                          void reorder("lists", actualSelected, 1, activeLists)
+                          void reorder(
+                            "lists",
+                            actualSelected,
+                            1,
+                            activeLists.filter(
+                              (x) => x.parentId === actualSelected.parentId,
+                            ),
+                          )
                         }
                       >
                         <ArrowDown size={16} />
@@ -877,7 +907,7 @@ export function App() {
                         {currentItems.filter((x) => !x.completed).length} LEFT
                       </span>
                     </div>
-                    {currentItems.map(itemRow)}
+                    {currentItems.map((item) => itemRow(item))}
                   </section>
                 ) : (
                   ["Overdue", "Today", "Upcoming", "Unscheduled"]
@@ -890,7 +920,7 @@ export function App() {
                     )
                     .map((group) => {
                       const items = currentItems.filter(
-                        (x) => groupsDates(x.dueDate) === group,
+                        (x) => groupDueDate(x.dueDate, today) === group,
                       );
                       return (
                         <section key={group} className="task-section">
@@ -908,7 +938,7 @@ export function App() {
                             </span>
                           </div>
                           {items.length ? (
-                            items.map(itemRow)
+                            items.map((item) => itemRow(item, items))
                           ) : (
                             <p className="group-empty">
                               {group === "Today"
@@ -1226,6 +1256,11 @@ function EditorForm({
         {error && (
           <div role="alert" className="error">
             {error}
+            {expired && (
+              <a href={location.pathname} target="_blank" rel="noreferrer">
+                Sign in again <ArrowUpRight size={14} />
+              </a>
+            )}
             {expired && (
               <Button type="button" variant="outline" onClick={onRetry}>
                 Retry connection
