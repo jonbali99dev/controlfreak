@@ -25,7 +25,7 @@ Use the private repository `jonbali99dev/controlfreak`. Run these in order from 
 
 ## Mobile app development
 
-Milestone 1's manual app is implemented on its feature branch. Read the [app handoff](docs/handoffs/controlfreak-overview.md) for commands, auth, bindings, deployment setup, and remaining owner-preview/iOS checks.
+Milestone 1's manual app is merged. Milestone 2 adds paste/review/apply imports and guarded undo; see the [Dot export instruction](docs/handoffs/dot-export.md) and [verification handoff](docs/handoffs/milestone-2-imports.md). Direct Work/Dot writes remain conditional on eligibility evidence. Read the [app handoff](docs/handoffs/controlfreak-overview.md) for commands, auth, bindings, deployment setup, and remaining owner-preview/iOS checks.
 
 ```sh
 npm ci
