@@ -18,7 +18,7 @@ Separate preview D1 created and independently read back:
 - `PRAGMA foreign_key_check`: no violations
 - Existing `overhead-sample-settings` database was not modified. No app production database or resource was created or reused.
 
-The [seed SQL](../../scripts/owner-preview/seed.sql) contains only synthetic data. It was applied once to the new, empty preview database; do not rerun it over owner edits. Migration tracking uses the schema from the installed `cf` CLI. The empty `Preview groceries` import destination already contains one separately seeded item, `Synthetic oats`; no Milk/Eggs import has been saved.
+The [seed SQL](../../scripts/owner-preview/seed.sql) contains only synthetic data. It was applied once to the new, empty preview database; do not rerun it over owner edits. Migration tracking uses the schema from the installed `cf` CLI. The `Preview groceries` import destination contains one separately seeded item, `Synthetic oats`; no Milk/Eggs import has been saved.
 
 ## Remaining setup
 
