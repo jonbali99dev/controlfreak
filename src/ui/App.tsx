@@ -1227,14 +1227,23 @@ export function App() {
         </Dialog>
       )}
       {confirmLogout && (
-        <Dialog title="Sign out?" onClose={() => setConfirmLogout(false)}>
+        <Dialog
+          title="Sign out?"
+          onClose={() => {
+            if (!busy) setConfirmLogout(false);
+          }}
+        >
           <p className="helper">
             {dirty
               ? "Push your changes before signing out, or cancel to keep editing."
               : "Confirm to sign out of Controlfreak."}
           </p>
           <div className="dialog-actions">
-            <Button variant="outline" onClick={() => setConfirmLogout(false)}>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => setConfirmLogout(false)}
+            >
               Cancel
             </Button>
             <Button
