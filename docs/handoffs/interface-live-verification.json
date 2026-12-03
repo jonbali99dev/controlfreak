@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-03T01:37:20.277Z",
+  "checkedAt": "2026-12-03T02:03:50.896Z",
   "base": "https://controlfreak-preview.jonbali99dev.workers.dev",
   "checks": [
     {
@@ -21,13 +21,19 @@
       "pass": true
     },
     {
-      "path": "/assets/index-BXvCzQQE.css",
+      "path": "/manifests/home.webmanifest",
       "status": 401,
       "expected": 401,
       "pass": true
     },
     {
-      "path": "/assets/index-NxhTM0aL.js",
+      "path": "/assets/index-CkZ7OzHn.js",
+      "status": 401,
+      "expected": 401,
+      "pass": true
+    },
+    {
+      "path": "/assets/index-Ctbo2hfA.css",
       "status": 401,
       "expected": 401,
       "pass": true
@@ -95,6 +101,6 @@
       "pass": true
     }
   ],
-  "passed": 16,
+  "passed": 17,
   "failed": 0
 }
