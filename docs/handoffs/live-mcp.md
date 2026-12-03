@@ -1,5 +1,7 @@
 # Controlfreak chat connection
 
+The permanent app and its ChatGPT setup are recorded in [STRUCTURE.md](../../STRUCTURE.md). The owner-preview instructions below describe the original staging workflow.
+
 This change adds the actual MCP resource to the passkey app from the interface branch. The [disposable OAuth probe](https://github.com/jonbali99dev/controlfreak/pull/7) established a signed-in ChatGPT read. The live app has a separate OAuth store and consent. Recreate the ChatGPT connector against the app's own HTTPS `/mcp` URL.
 
 ## Enable on the owner preview

@@ -44,5 +44,5 @@ await writeFile(
   { mode: 0o600, flag: "wx" },
 );
 console.log(
-  "Private authorization plan saved. Review and submit its body as ONE D1 batch to the separate preview database; do not log or commit the code.",
+  "Private authorization plan saved. Review and submit its body as ONE D1 batch to the intended environment’s database; do not log or commit the code.",
 );

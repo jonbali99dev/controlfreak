@@ -11,10 +11,15 @@ const root = ".cloudflare/output/v1/workers/default";
 const config = JSON.parse(
   await readFile(join(root, "worker.config.json"), "utf8"),
 );
-if (
-  config.name !== "controlfreak-preview" ||
-  config.assets?.runWorkerFirst !== true
-)
+const production = process.env.CONTROLFREAK_DEPLOY_TARGET === "production";
+const workerName = production ? "controlfreak" : "controlfreak-preview";
+const host = workerName + ".jonbali99dev.workers.dev";
+const previewDbId = "8aa84f6f-d56b-4289-a9a2-215c428df3b8";
+const databaseId = production ? process.env.CONTROLFREAK_D1_ID : previewDbId;
+if (!databaseId || (production && databaseId === previewDbId)) {
+  throw Error("Set CONTROLFREAK_D1_ID to the production database UUID");
+}
+if (config.name !== workerName || config.assets?.runWorkerFirst !== true)
   throw Error("Unexpected build configuration");
 const manifest = {};
 const files = {};
@@ -53,7 +58,7 @@ const enableMcp = process.env.CONTROLFREAK_MCP_ENABLED === "1";
 const oauthKvId = process.env.CONTROLFREAK_OAUTH_KV_ID;
 const callback = process.env.CONTROLFREAK_MCP_REDIRECT_URI;
 if (enableMcp && (!oauthKvId || !callback)) {
-  throw Error("Supply the owner preview OAuth KV ID and exact client callback");
+  throw Error("Supply this deployment’s OAuth KV ID and exact client callback");
 }
 const metadata = {
   main_module: "index.js",
@@ -69,19 +74,19 @@ const metadata = {
     {
       name: "DB",
       type: "d1",
-      database_id: "8aa84f6f-d56b-4289-a9a2-215c428df3b8",
+      database_id: databaseId,
     },
     { name: "ASSETS", type: "assets" },
     { name: "AUTH_MODE", type: "plain_text", text: "passkey" },
     {
       name: "APP_ORIGIN",
       type: "plain_text",
-      text: "https://controlfreak-preview.jonbali99dev.workers.dev",
+      text: "https://" + host,
     },
     {
       name: "PASSKEY_RP_ID",
       type: "plain_text",
-      text: "controlfreak-preview.jonbali99dev.workers.dev",
+      text: host,
     },
     ...(enableMcp
       ? [

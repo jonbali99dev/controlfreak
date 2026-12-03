@@ -2,6 +2,7 @@
 
 Private phone-first task, project, and shopping lists. ChatGPT and Dot are the intended day-to-day assistants. Codex is for building and maintaining the project.
 
+- [Production structure and operating guide](STRUCTURE.md)
 - [Interface design reference](docs/interface-design.md)
 - [Interface restructure and saving behavior](docs/handoffs/interface-restructure.md)
 - [Product brief and decisions](docs/product-brief.md)
@@ -39,4 +40,4 @@ npm run test:e2e
 
 The browser suite uses a loopback-only signed synthetic identity and temporary local D1 state. It does not prove owner email-PIN sign-in or iOS installation. No inference API keys are used.
 
-Owner-only passkey authentication replaces email PIN for the preview; see the [owner preview and recovery runbook](docs/handoffs/owner-preview.md). The minimal login page is public; app routes, data and app assets require a verified owner session.
+The production app uses owner-only passkey authentication. See the [production structure and operating guide](STRUCTURE.md) and the [passkey recovery runbook](docs/handoffs/owner-preview.md). The minimal login page is public; app routes, data and app assets require a verified owner session.

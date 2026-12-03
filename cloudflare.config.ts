@@ -1,11 +1,13 @@
 import { bindings, defineConfig } from "cf/config";
 
+const isProduction = process.env.CONTROLFREAK_DEPLOY_TARGET === "production";
+const workerName = isProduction ? "controlfreak" : "controlfreak-preview";
 const oauthKvId = process.env.CONTROLFREAK_OAUTH_KV_ID;
 
 // Default hostnames stay disabled until owner-only authentication is configured.
 export default defineConfig({
   worker: {
-    name: "controlfreak-preview",
+    name: workerName,
     entrypoint: "./src/worker/index.ts",
     compatibilityFlags: ["nodejs_compat"],
     compatibilityDate: "2026-07-30",
@@ -15,7 +17,7 @@ export default defineConfig({
     },
     env: {
       DB: bindings.d1({
-        name: "controlfreak-preview",
+        name: workerName,
         id:
           process.env.CONTROLFREAK_D1_ID ||
           "11111111-1111-4111-8111-111111111111",
