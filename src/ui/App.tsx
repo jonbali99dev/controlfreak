@@ -41,6 +41,8 @@ import {
 import { DraftQueue } from "./lib/drafts";
 import { flushSync } from "react-dom";
 import { InlineTask } from "./components/InlineTask";
+import { ColourPicker, ColourTrigger } from "./components/ColourPicker";
+import { colourClass, colourStyle } from "./lib/colours";
 import { TaskTree } from "./components/TaskTree";
 import { Button } from "./components/ui/button";
 import { ImportDialog } from "./import/ImportDialog";
@@ -76,6 +78,10 @@ export function App() {
   const [dirty, setDirty] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [controls, setControls] = useState(false);
+  const [colourTarget, setColourTarget] = useState<{
+    entity: "lists" | "projects";
+    id: string;
+  } | null>(null);
   const [textSize, setTextSize] = useState(() => {
     try {
       const saved = localStorage.getItem("cf-text-size");
@@ -320,6 +326,7 @@ export function App() {
         !idleBlocked.current &&
         !editor &&
         !importOpen &&
+        !colourTarget &&
         Date.now() - activity.current >= 90000 &&
         queue.current?.dirty
       )
@@ -333,7 +340,7 @@ export function App() {
       window.removeEventListener("scroll", active, true);
       window.removeEventListener("beforeunload", warn);
     };
-  }, [autoPush, editor, importOpen, pushChanges]);
+  }, [autoPush, editor, importOpen, colourTarget, pushChanges]);
   const mutate = useCallback(
     async (operations: Operation[]): Promise<boolean> => {
       if (!queue.current) return false;
@@ -592,6 +599,9 @@ export function App() {
   const selectedLists = actualSelected
     ? activeLists.filter((x) => x.parentId === actualSelected.id)
     : [];
+  const colourRecord = colourTarget
+    ? state[colourTarget.entity].find((row) => row.id === colourTarget.id)
+    : undefined;
   return (
     <div className={`shell ${view === "home" ? "home-shell" : ""}`}>
       <header className="brand">
@@ -774,7 +784,8 @@ export function App() {
                   {activeProjects.map((p) => (
                     <button
                       key={p.id}
-                      className={p.id === project?.id ? "active" : ""}
+                      className={`${p.id === project?.id ? "active" : ""} ${colourClass(p.color)}`}
+                      style={colourStyle(p.color)}
                       onClick={() => {
                         setProjectId(p.id);
                         history.replaceState({}, "", `/projects/${p.id}`);
@@ -795,18 +806,33 @@ export function App() {
                 </div>
                 {project ? (
                   <section>
-                    <div className="project-header">
-                      <div>
+                    <div
+                      className={`project-header ${colourClass(project.color)}`}
+                      style={colourStyle(project.color)}
+                    >
+                      <div className="heading-title">
                         <h2>{project.title}</h2>
+                        <ColourTrigger
+                          title={project.title}
+                          value={project.color}
+                          onClick={() =>
+                            setColourTarget({
+                              entity: "projects",
+                              id: project.id,
+                            })
+                          }
+                        />
                       </div>
                       <Button
                         variant="outline"
+                        className="project-edit"
+                        aria-label="Edit project"
                         onClick={() =>
                           setEditor({ entity: "projects", record: project })
                         }
                       >
                         <SlidersHorizontal size={16} />
-                        Edit project
+                        <span>Edit project</span>
                       </Button>
                     </div>
                     <p className="project-goal">
@@ -1013,12 +1039,8 @@ export function App() {
                     .map((list) => (
                       <button
                         key={list.id}
-                        className={
-                          selected === list.id ||
-                          actualSelected?.parentId === list.id
-                            ? "active"
-                            : ""
-                        }
+                        className={`${selected === list.id || actualSelected?.parentId === list.id ? "active" : ""} ${colourClass(list.color)}`}
+                        style={colourStyle(list.color)}
                         onClick={() => setSelected(list.id)}
                       >
                         {list.title}
@@ -1108,6 +1130,8 @@ export function App() {
                     {selectedLists.map((list) => (
                       <button
                         key={list.id}
+                        className={colourClass(list.color)}
+                        style={colourStyle(list.color)}
                         onClick={() => setSelected(list.id)}
                       >
                         ↳ {list.title}
@@ -1187,9 +1211,28 @@ export function App() {
                               : !item.dueDate)),
                       );
                       return (
-                        <section key={list.id} className="task-section">
-                          <div className="section-label">
-                            <h2>{list.title}</h2>
+                        <section
+                          key={list.id}
+                          data-list-id={list.id}
+                          className="task-section"
+                        >
+                          <div
+                            className={`section-label ${colourClass(list.color)}`}
+                            style={colourStyle(list.color)}
+                          >
+                            <div className="heading-title">
+                              <h2>{list.title}</h2>
+                              <ColourTrigger
+                                title={list.title}
+                                value={list.color}
+                                onClick={() =>
+                                  setColourTarget({
+                                    entity: "lists",
+                                    id: list.id,
+                                  })
+                                }
+                              />
+                            </div>
                             <div className="section-actions">
                               <span>
                                 {items.filter((item) => !item.completed).length}
@@ -1266,6 +1309,20 @@ export function App() {
             </a>
           ))}
         </nav>
+      )}
+      {colourTarget && colourRecord && (
+        <ColourPicker
+          title={colourRecord.title}
+          value={colourRecord.color}
+          onClose={() => setColourTarget(null)}
+          onSelect={(colour) => {
+            void change(colourTarget.entity, colourRecord, {
+              color: colour,
+            }).then((saved) => {
+              if (saved) setColourTarget(null);
+            });
+          }}
+        />
       )}
       {controls && (
         <Dialog title="Controls" onClose={() => setControls(false)}>

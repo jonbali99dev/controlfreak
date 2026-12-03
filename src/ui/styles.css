@@ -853,12 +853,12 @@ h1 {
 /* Mobile restructure: quiet monochrome surfaces, compact headings and task cards. */
 :root {
   color-scheme: dark;
-  color: #e9e7e2;
+  color: #f8f8f6;
   background: #0b0b0b;
   --paper: #0b0b0b;
-  --ink: #e9e7e2;
-  --muted: #b5b2aa;
-  --line: #55554f;
+  --ink: #f8f8f6;
+  --muted: #c6c6c2;
+  --line: #666662;
   --blue: #c5c2bb;
 }
 body {
@@ -1624,7 +1624,7 @@ h1 {
 
 /* Strong monospace typography and sharp one-pixel rules. */
 :root {
-  --rule: #aaa79f;
+  --rule: #c0c0ba;
 }
 .brand,
 .tabs,
@@ -1778,4 +1778,139 @@ h1 {
 }
 .project-goal {
   font-size: var(--body-text);
+}
+
+/* Optional list/project accents: every nested element uses the chosen ink. */
+.accented {
+  --ink: var(--accent-ink);
+  --muted: var(--accent-ink);
+  --line: var(--accent-ink);
+  --rule: var(--accent-ink);
+  --blue: var(--accent-ink);
+  --paper: var(--accent);
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent-ink);
+}
+.section-label.accented {
+  padding: 4px 8px;
+}
+.project-header.accented {
+  padding: 12px;
+  align-items: flex-start;
+}
+.heading-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.heading-title h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.project-header .heading-title {
+  flex-wrap: wrap;
+}
+.colour-trigger {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.colour-chip {
+  width: 24px;
+  height: 24px;
+  border: 1px solid currentColor;
+  display: grid;
+  place-items: center;
+}
+.rainbow-chip {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+}
+.rainbow-chip > span {
+  height: 100%;
+}
+.colour-grid {
+  display: grid;
+  gap: 4px;
+}
+.colour-grid-row {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+}
+.colour-grid-row > div {
+  min-width: 0;
+}
+.colour-swatch {
+  width: 100%;
+  min-height: 40px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #888;
+  border-radius: 0;
+  padding: 0;
+}
+.colour-swatch[aria-pressed="true"] {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+.colour-swatch:focus-visible {
+  outline: 2px solid #f8f8f6;
+  outline-offset: 2px;
+  position: relative;
+  z-index: 1;
+}
+.tabs > button.accented,
+.sublists > button.accented {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+.tabs > button.accented > span,
+.sublists > button.accented > span {
+  color: inherit;
+}
+.tabs > button.accented .tab-count {
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+}
+.accented .activity-dot {
+  background: currentColor;
+}
+.accented .button {
+  color: inherit;
+  border-color: currentColor;
+}
+.accented .button:hover {
+  background: transparent;
+  outline: 1px solid currentColor;
+  outline-offset: -3px;
+}
+.dialog h2 {
+  overflow-wrap: anywhere;
+}
+.project-header .heading-title {
+  flex-wrap: nowrap;
+}
+.project-header .heading-title h2 {
+  flex: 1;
+}
+@media (max-width: 560px) {
+  .project-edit {
+    width: 44px;
+    padding: 8px;
+    flex-shrink: 0;
+  }
+  .project-edit > span {
+    display: none;
+  }
 }

@@ -65,3 +65,11 @@ Near-black `#0b0b0b` replaces the softer charcoal across the app, login and laun
 Validation for this visual pass: lint, TypeScript, production build and all 32 browser flows passed, including narrow 320/390/430px layouts, Large text at 320px, queued writes during edits and native passkey flows. No database, authentication or batch API changes.
 
 Published the typography pass from `77ec4ba` as version `bd4c48c6-56d9-4359-b486-2dd29fbb3c99`, deployment `f122c61b-716c-45c0-b0b0-c0deb8f5020c`. Previous version `f51849c5-a0d3-4ee5-a194-63f8bada2345` is the rollback target. All 17 live signed-out checks pass, including the new login palette and protected app assets. Worker-first/private routing and existing bindings are retained.
+
+## Brighter whites and optional header colours
+
+Brightened base text to `#f8f8f6` and secondary neutrals. List headings (including All tasks sections) and project headings now have a rainbow colour trigger, kept out of the tab selector. It opens an 8-column by 4-row grid of 32 colours: eight hues at deep, strong, soft and pale strengths, plus Remove colour. Assigned headings, root/sublist tabs and project tabs use the selected background with contrast-derived black/white text, icons, counters, outlines and focus indicators. Palette selection remains square and keyboard accessible.
+
+Assignments use optional `color` fields on existing list/project JSON records. The action schema accepts only one of the 32 palette values or null; legacy/unassigned records remain neutral. This is a JSON contract extension, not a SQL migration. Updates use the current record revision and the existing local queue/batch API. Idle push pauses while the picker is open. Metadata edits preserve assigned colours.
+
+Full validation passed lint, TypeScript, 51 Worker/unit tests and 34 browser tests. All 32 swatches meet at least 4.5:1 contrast with their selected text colour. Browser checks cover exact grid dimensions at 320px, dark/light foregrounds on nested actions and tab counts, persistence/reload, removal and project metadata preservation. A review found no material correctness/security issues. Narrow colour-picker/list/project screenshots were inspected; project edit remains a labelled icon on phones to keep the heading compact.

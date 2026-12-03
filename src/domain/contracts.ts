@@ -20,6 +20,7 @@ export interface BaseRecord {
   archivedAt: string | null;
 }
 export interface Project extends BaseRecord {
+  color?: string | null;
   code: string;
   goal: string;
   stack: string;
@@ -29,6 +30,7 @@ export interface Project extends BaseRecord {
   activity: boolean;
 }
 export interface List extends BaseRecord {
+  color?: string | null;
   kind: "todo" | "shopping";
   parentId: string | null;
   projectId: string | null;

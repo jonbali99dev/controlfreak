@@ -940,3 +940,129 @@ test("dropping on the top of a task row nests rather than reordering", async ({
     page.getByRole("button", { name: "Collapse Target row", exact: true }),
   ).toBeVisible();
 });
+
+test("list header colour uses an 8 by 4 picker and persists contrasting header and tab blocks", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "colour-list",
+      data: { title: "Colour list", kind: "todo" },
+    },
+  ]);
+  await page.goto("/todo");
+  await page.setViewportSize({ width: 320, height: 740 });
+  const header = page.locator('[data-list-id="colour-list"] .section-label');
+  await page
+    .getByRole("button", { name: "Colour for Colour list", exact: true })
+    .click();
+  const grid = page.getByRole("grid", { name: "Header colours" });
+  await expect(grid.getByRole("button")).toHaveCount(32);
+  await expect(grid.getByRole("row")).toHaveCount(4);
+  const first = await grid
+    .getByRole("button", { name: "Deep red", exact: true })
+    .boundingBox();
+  const eighth = await grid
+    .getByRole("button", { name: "Deep pink", exact: true })
+    .boundingBox();
+  const ninth = await grid
+    .getByRole("button", { name: "Strong red", exact: true })
+    .boundingBox();
+  expect(first!.y).toBe(eighth!.y);
+  expect(ninth!.y).toBeGreaterThan(first!.y);
+  expect(eighth!.x + eighth!.width).toBeLessThanOrEqual(320);
+  await page.screenshot({
+    path: "test-results/colour-grid-phone.png",
+    fullPage: true,
+  });
+  await grid.getByRole("button", { name: "Deep blue", exact: true }).click();
+  await expect(header).toHaveCSS("background-color", "rgb(30, 58, 138)");
+  await expect(header).toHaveCSS("color", "rgb(255, 255, 255)");
+  await page.screenshot({
+    path: "test-results/coloured-list-phone.png",
+    fullPage: true,
+  });
+  await expect(
+    header.getByRole("button", {
+      name: "Add item to Colour list",
+      exact: true,
+    }),
+  ).toHaveCSS("color", "rgb(255, 255, 255)");
+  const tab = page
+    .locator(".tabs")
+    .getByRole("button", { name: /^Colour list/ });
+  await expect(tab).toHaveCSS("background-color", "rgb(30, 58, 138)");
+  await page
+    .getByRole("button", { name: "Colour for Colour list", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Pale yellow", exact: true }).click();
+  await expect(header).toHaveCSS("color", "rgb(0, 0, 0)");
+  await expect(tab.locator(".tab-count")).toHaveCSS("color", "rgb(0, 0, 0)");
+  await push(page);
+  await page.reload();
+  await expect(header).toHaveCSS("background-color", "rgb(254, 240, 138)");
+  await page
+    .getByRole("button", { name: "Colour for Colour list", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Remove colour", exact: true })
+    .click();
+  await expect(header).not.toHaveClass(/accented/);
+  await push(page);
+  expect(
+    (await workspace(page)).lists.find((list) => list.id === "colour-list")
+      ?.color,
+  ).toBeNull();
+});
+
+test("project colour survives metadata edits and styles the matching tab", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "projects.create",
+      id: "colour-project",
+      data: { title: "Colour project", code: "tone" },
+    },
+  ]);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto("/projects/colour-project");
+  await page
+    .getByRole("button", { name: "Colour for Colour project", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Soft pink", exact: true }).click();
+  await expect(page.locator(".project-header")).toHaveCSS(
+    "background-color",
+    "rgb(244, 114, 182)",
+  );
+  await expect(
+    page
+      .locator(".project-header")
+      .getByRole("button", { name: "Edit project", exact: true }),
+  ).toHaveCSS("color", "rgb(0, 0, 0)");
+  await expect(
+    page.locator(".tabs").getByRole("button", { name: /tone.*Colour project/ }),
+  ).toHaveCSS("background-color", "rgb(244, 114, 182)");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  await page.screenshot({
+    path: "test-results/coloured-project-phone.png",
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "Edit project", exact: true }).click();
+  await page.getByLabel("Goal", { exact: true }).fill("Colour survives edits");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await push(page);
+  await page.reload();
+  await expect(page.locator(".project-header")).toHaveCSS(
+    "background-color",
+    "rgb(244, 114, 182)",
+  );
+  expect(
+    (await workspace(page)).projects.find(
+      (project) => project.id === "colour-project",
+    )?.color,
+  ).toBe("#f472b6");
+});

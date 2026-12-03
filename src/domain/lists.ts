@@ -1,3 +1,4 @@
+import { HEADER_COLOUR_VALUES } from "./colours";
 import { itemIsVisible, listIsVisible } from "./selectors";
 export {
   emptyWorkspace,
@@ -43,6 +44,7 @@ const fields = {
   projects: z
     .object({
       ...common,
+      color: z.enum(HEADER_COLOUR_VALUES).nullable().default(null),
       code: z.string().regex(/^[a-z][a-z0-9]{0,15}$/),
       goal: z.string().max(2000).default(""),
       stack: z.string().max(1000).default(""),
@@ -55,6 +57,7 @@ const fields = {
   lists: z
     .object({
       ...common,
+      color: z.enum(HEADER_COLOUR_VALUES).nullable().default(null),
       kind: z.enum(["todo", "shopping"]),
       parentId: id.nullable().default(null),
       projectId: id.nullable().default(null),

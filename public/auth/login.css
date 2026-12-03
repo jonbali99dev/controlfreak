@@ -1,6 +1,6 @@
 :root {
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  color: #e9e7e2;
+  color: #f8f8f6;
   background: #0b0b0b;
   color-scheme: dark;
 }
@@ -36,7 +36,7 @@ input:not([type="checkbox"]) {
   overflow-wrap: anywhere;
 }
 button {
-  background: #e9e7e2;
+  background: #f8f8f6;
   color: #0b0b0b;
   cursor: pointer;
 }
@@ -62,11 +62,11 @@ summary {
   padding-block: 12px;
 }
 #error {
-  color: #e9e7e2;
+  color: #f8f8f6;
   overflow-wrap: anywhere;
 }
 :focus-visible {
-  outline: 3px solid #e9e7e2;
+  outline: 3px solid #f8f8f6;
   outline-offset: 3px;
 }
 [hidden] {
@@ -80,7 +80,7 @@ main {
 }
 input:not([type="checkbox"]) {
   background: #111111;
-  color: #e9e7e2;
+  color: #f8f8f6;
   font-size: 16px;
 }
 
