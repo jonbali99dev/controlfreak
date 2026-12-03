@@ -373,6 +373,72 @@ it("returns INVALID_BATCH for malformed generic payloads", async () => {
     ).rejects.toThrow("INVALID_BATCH");
   }
 });
+it("returns INVALID_BATCH for malformed scoped payloads", async () => {
+  const scoped: Actor = {
+    id: "connection",
+    scopes: ["shopping:add"],
+    allowedListIds: ["groceries"],
+  };
+  for (const input of [null, [], { version: 1, operations: [null] }]) {
+    await expect(
+      applyBatch(db, scoped, input as never, "malformed-scoped"),
+    ).rejects.toMatchObject({ code: "INVALID_BATCH" });
+  }
+});
+it("rejects a scoped append that sets position or completion", async () => {
+  const scoped: Actor = {
+    id: "connection",
+    scopes: ["shopping:add"],
+    allowedListIds: ["groceries"],
+  };
+  for (const extra of [{ position: 0 }, { completed: false }]) {
+    await expect(
+      applyBatch(
+        db,
+        scoped,
+        {
+          version: 1,
+          operations: [{
+            op: "items.create",
+            id: "scoped-item",
+            data: { title: "Scoped", listId: "groceries", ...extra },
+          }],
+        },
+        "forbidden-field",
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN", operationIndex: 0 });
+  }
+  expect((await readWorkspace(db)).items).toEqual([]);
+});
+it("appends scoped additions after existing items in request order", async () => {
+  await applyBatch(db, owner, {
+    version: 1,
+    operations: [{
+      op: "items.create",
+      id: "existing-item",
+      data: { title: "Existing", listId: "groceries", position: 12 },
+    }],
+  }, "existing");
+  const scoped: Actor = {
+    id: "connection",
+    scopes: ["shopping:add"],
+    allowedListIds: ["groceries"],
+  };
+  await applyBatch(db, scoped, {
+    version: 1,
+    operations: ["Milk", "Eggs"].map((title, index) => ({
+      op: "items.create",
+      id: "scoped-" + index,
+      data: { title, listId: "groceries" },
+    })),
+  }, "scoped-append");
+  const { items } = await readWorkspace(db);
+  expect(items.map(({ title, position }) => [title, position])).toEqual([
+    ["Existing", 12],
+    ["Milk", 13],
+    ["Eggs", 14],
+  ]);
+});
 it("scopes identical request IDs to independent actors", async () => {
   const a = await applyBatch(
     db,
