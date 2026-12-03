@@ -56,9 +56,11 @@ async function authorize(request, env) {
   ) return reply('Invalid authorization request', 400);
 
   if (request.method === 'GET') {
+    const callback = new URL(authorization.redirectUri);
+    const callbackPath = callback.origin + callback.pathname.replaceAll(';', '%3B');
     return reply(page, 200, {
       'content-type': 'text/html; charset=utf-8',
-      'content-security-policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+      'content-security-policy': "default-src 'none'; form-action 'self' " + callbackPath + "; base-uri 'none'; frame-ancestors 'none'",
       // Chromium sends an opaque POST Origin with no-referrer on the form page.
       'referrer-policy': 'same-origin',
     });
@@ -83,7 +85,7 @@ async function authorize(request, env) {
     scope: granted,
     props: { probe: true },
   });
-  return reply(null, 302, { location: redirectTo, 'referrer-policy': 'no-referrer' });
+  return reply(null, 303, { location: redirectTo, 'referrer-policy': 'no-referrer' });
 }
 
 const toolResult = (record) => ({

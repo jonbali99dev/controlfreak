@@ -63,6 +63,8 @@ async function authorize({ write, tryWrongCode = false }) {
   const consentPage = await request(path);
   assert.equal(consentPage.status, 200);
   assert.equal(consentPage.headers.get('referrer-policy'), 'same-origin');
+  assert.equal(consentPage.headers.get('content-security-policy'),
+    "default-src 'none'; form-action 'self' " + redirect + "; base-uri 'none'; frame-ancestors 'none'");
   const fields = { owner_code: ownerCode, access: write ? 'read-write' : 'read' };
   const rejected = await request(path, postForm(fields, 'https://other.example.test'));
   assert.equal(rejected.status, 403);
@@ -71,7 +73,7 @@ async function authorize({ write, tryWrongCode = false }) {
     assert.equal(wrong.status, 403);
   }
   const consent = await request(path, postForm(fields));
-  assert.equal(consent.status, 302, await consent.clone().text());
+  assert.equal(consent.status, 303, await consent.clone().text());
   const callback = new URL(consent.headers.get('location'));
   assert.equal(callback.origin + callback.pathname, redirect);
   assert.equal(callback.searchParams.get('state'), 'fixture-state');
