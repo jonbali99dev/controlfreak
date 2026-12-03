@@ -50,7 +50,7 @@ const runtimeOptions = {
   ),
   compatibilityDate: "2026-07-30",
   compatibilityFlags: ["nodejs_compat"],
-  d1Databases: ["DB"],
+  d1Databases: ["DB", "INBOX"],
   bindings: {
     ACCESS_TEAM_DOMAIN: issuer,
     ACCESS_AUD: "e2e",
@@ -142,6 +142,28 @@ for (const migration of ["0001_lists.sql", "0002_imports.sql"]) {
       .join(" "),
   );
 }
+const inbox = await mf.getD1Database("INBOX");
+await inbox.exec(
+  (await readFile("migrations-inbox/0001_inbox.sql", "utf8")).replaceAll(
+    "\n",
+    " ",
+  ),
+);
+await inbox
+  .prepare("INSERT INTO inbox_requests(id,payload) VALUES (?,?)")
+  .bind(
+    "65dc203b-9a88-4885-826b-6becb57e4428",
+    JSON.stringify({
+      destinationId: "inbox-groceries",
+      batch: {
+        version: 1,
+        operations: [
+          { op: "shopping.add", title: "Inbox tomatoes", quantity: "4" },
+        ],
+      },
+    }),
+  )
+  .run();
 await mf.ready;
 await passkeyMf.ready;
 ready = true;

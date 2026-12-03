@@ -71,6 +71,7 @@ export async function createPreview(
   db: D1Database,
   actor: Actor,
   input: unknown,
+  inboxId?: string,
 ): Promise<ImportPreview> {
   requireOwner(actor);
   if (new TextEncoder().encode(JSON.stringify(input)).byteLength > 16384)
@@ -86,6 +87,33 @@ export async function createPreview(
     );
   }
   const { batch, destinationId } = parsed.data;
+  const previewId = inboxId ? "inbox-" + inboxId : crypto.randomUUID();
+  async function existingInboxPreview() {
+    const row = await db
+      .prepare("SELECT payload FROM import_previews WHERE id=? AND owner_id=?")
+      .bind(previewId, actor.id)
+      .first<{ payload: string }>();
+    if (!row) return null;
+    const { preview } = JSON.parse(row.payload) as { preview: ImportPreview };
+    if (
+      preview.destination.id !== destinationId ||
+      canonicalJson(preview.operations) !== canonicalJson(batch.operations)
+    )
+      throw new ActionError("INBOX_CONTENT_CONFLICT");
+    const expiresAt = Date.now() + 15 * 60 * 1000;
+    const updated = await db
+      .prepare(
+        "UPDATE import_previews SET expires_at=MAX(expires_at,?) WHERE id=? AND owner_id=? RETURNING expires_at",
+      )
+      .bind(expiresAt, previewId, actor.id)
+      .first<{ expires_at: number }>();
+    if (!updated) throw new ActionError("PREVIEW_NOT_FOUND");
+    return { ...preview, expiresAt: updated.expires_at };
+  }
+  if (inboxId) {
+    const previous = await existingInboxPreview();
+    if (previous) return previous;
+  }
   const state = await readWorkspace(db);
   const destination = state.lists.find((x) => x.id === destinationId);
   if (!destination) throw new ActionError("INVALID_LIST");
@@ -121,7 +149,7 @@ export async function createPreview(
   // Exercise the same rules before storing a reviewable, immutable proposal.
   applyOperations(state, actor, actions);
   const preview: ImportPreview = {
-    previewId: crypto.randomUUID(),
+    previewId,
     destination: {
       id: destinationId,
       title: destination.title,
@@ -132,12 +160,18 @@ export async function createPreview(
     expiresAt: Date.now() + 15 * 60 * 1000,
   };
   const payload = canonicalJson({ preview, actions });
-  await db
+  const inserted = await db
     .prepare(
-      "INSERT INTO import_previews(id,owner_id,payload,created_at,expires_at) VALUES (?,?,?,?,?)",
+      "INSERT INTO import_previews(id,owner_id,payload,created_at,expires_at) VALUES (?,?,?,?,?)" +
+        (inboxId ? " ON CONFLICT(id) DO NOTHING" : ""),
     )
     .bind(preview.previewId, actor.id, payload, Date.now(), preview.expiresAt)
     .run();
+  if (inboxId && inserted.meta.changes === 0) {
+    const previous = await existingInboxPreview();
+    if (!previous) throw new ActionError("INBOX_CONTENT_CONFLICT");
+    return previous;
+  }
   return preview;
 }
 export async function applyPreview(

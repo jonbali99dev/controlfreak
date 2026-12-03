@@ -7,9 +7,11 @@ import {
   applyPreview,
   undoImport,
 } from "../../src/worker/imports";
+import { pullInboxPreview } from "../../src/worker/inbox";
 import type { Actor } from "../../src/domain/contracts";
 let mf: Miniflare;
 let db: D1Database;
+let inbox: D1Database;
 const owner: Actor = {
   id: "owner@example.test",
   scopes: ["workspace:read", "workspace:write"],
@@ -25,9 +27,16 @@ beforeAll(async () => {
   mf = new Miniflare({
     modules: true,
     script: 'export default {fetch(){return new Response("ok")}}',
-    d1Databases: ["DB"],
+    d1Databases: ["DB", "INBOX"],
   });
   db = (await mf.getD1Database("DB")) as unknown as D1Database;
+  inbox = (await mf.getD1Database("INBOX")) as unknown as D1Database;
+  await inbox.exec(
+    (await readFile("migrations-inbox/0001_inbox.sql", "utf8")).replaceAll(
+      "\n",
+      " ",
+    ),
+  );
   for (const file of ["0001_lists.sql", "0002_imports.sql"])
     await db.exec(
       (await readFile("migrations/" + file, "utf8"))
@@ -64,6 +73,62 @@ beforeEach(async () => {
     "seed",
   );
 });
+it("pulls a staged inbox batch for review, and an exact retry never saves twice", async () => {
+  const id = "5480083d-8eed-4bab-80a1-11862be11feb";
+  const stage = { destinationId: "groceries", batch };
+  await inbox
+    .prepare("INSERT INTO inbox_requests(id,payload) VALUES (?,?)")
+    .bind(id, JSON.stringify(stage))
+    .run();
+  const preview = await pullInboxPreview(db, inbox, owner, { requestId: id });
+  expect(preview.operations).toEqual(batch.operations);
+  expect((await readWorkspace(db)).items).toEqual([]);
+  await db.prepare("UPDATE import_previews SET expires_at=0").run();
+  const renewed = await pullInboxPreview(db, inbox, owner, { requestId: id });
+  expect(renewed.previewId).toBe(preview.previewId);
+  const receipt = await applyPreview(db, owner, renewed.previewId);
+  const retry = await pullInboxPreview(db, inbox, owner, { requestId: id });
+  expect(await applyPreview(db, owner, retry.previewId)).toEqual(receipt);
+  expect((await readWorkspace(db)).items).toHaveLength(2);
+  await inbox
+    .prepare("UPDATE inbox_requests SET payload=? WHERE id=?")
+    .bind(
+      JSON.stringify({
+        ...stage,
+        batch: {
+          ...batch,
+          operations: [{ op: "shopping.add", title: "Changed" }],
+        },
+      }),
+      id,
+    )
+    .run();
+  await expect(
+    pullInboxPreview(db, inbox, owner, { requestId: id }),
+  ).rejects.toThrow("INBOX_CONTENT_CONFLICT");
+});
+
+it("rejects staged structural operations before preview or save", async () => {
+  const id = "f98b264e-91c3-4591-b7f9-03d1310a2664";
+  await inbox
+    .prepare("INSERT INTO inbox_requests(id,payload) VALUES (?,?)")
+    .bind(
+      id,
+      JSON.stringify({
+        destinationId: "groceries",
+        batch: {
+          version: 1,
+          operations: [{ op: "lists.create", title: "Nested" }],
+        },
+      }),
+    )
+    .run();
+  await expect(
+    pullInboxPreview(db, inbox, owner, { requestId: id }),
+  ).rejects.toThrow("INVALID_BATCH");
+  expect((await readWorkspace(db)).items).toEqual([]);
+});
+
 it("previews exact additions without writing items and returnsSameReceiptOnRetry", async () => {
   const preview = await createPreview(db, owner, {
     batch,
