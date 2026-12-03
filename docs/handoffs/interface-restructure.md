@@ -1,0 +1,29 @@
+# Interface restructure — 3 December 2026
+
+The app remains React 19 / TypeScript / Vite, Cloudflare Workers with owner-only Access authentication, and D1. Browser reads use `/api/v1/workspace`; revision-checked, idempotent writes use `/api/v1/batches` (25 operations / 16 KiB maximum). No dependencies were added.
+
+## Interface
+
+Charcoal #191919 and off-white #e9e7e2, text brand, compact page title and due-notification button. `/` is now Today: Sydney date, due/overdue count, due and urgent tasks, and links to To Do, Projects and Shopping. Account icon opens Controls and confirmed sign out. Archive and JSON backup sit at the page bottom; persistent navigation and push controls respect phone safe areas.
+
+Lists have inline add buttons, comma-separated quick entry, and touch/pointer/keyboard drag handles. Drop in the top/bottom quarter to reorder or centre to nest. Parent controls collapse descendants. Keyboard: Space to pick up, Up/Down to select visible target, Right to nest, Left to place before, Enter to drop, Escape to cancel. Dragging is within the same list; task cards provide list selection. Moving a parent with descendants to another list is disabled to preserve same-list dependencies; move/detach children first. Cards edit the title directly and expose full description, date/quantity, urgency, parent selection and subtask creation. Adding a subtask first saves the parent card. Rows truncate descriptions to one line and show dates/urgency at right.
+
+Form controls use 16px text to avoid Safari focus zoom. Pinch zoom remains available. Browser coverage is Chromium mobile emulation; actual iPhone Safari remains a manual check.
+
+## Data compatibility
+
+No SQL migration, new table, or remote database change. Item JSON gains `parentId: string | null`, `description: string` (max 2,000 characters), `urgent: boolean`. Defaults are applied when reading legacy records. Existing create/update operations remain compatible. Validation rejects missing parents, cross-list parent links and cycles. Archiving a task hides descendants without changing their archive state; restoring it reveals them. Dot/agent clients may use the new optional fields through the same action schema.
+
+## Saving and efficiency
+
+Edits validate and appear immediately in memory. A versioned sessionStorage draft preserves the queue, workspace and exact in-flight request across same-tab reloads, even when the API is unavailable. Session storage is tab-local, not a durable offline database; closing the tab can lose unpushed work. A browser leave warning appears when dirty. Backups export the current local workspace.
+
+The fixed Push changes button is grey when clean and red when dirty. Manual push drains bounded batches; edits can continue during a push. Enabled by default, idle auto-push runs after 90 seconds without pointer, key, input or scroll activity, and waits while an editor is open. Controls can disable it for the tab. It runs only while the app is open, makes no requests when clean, and stops automatic retries after errors. Exact request/key preservation makes lost-response retries safe. Conflicts preserve the draft and require deliberate export/discard rather than silently replacing changes. Session-expired drafts can be reauthenticated and pushed.
+
+Batches persist touched rows once per batch; this reduces request count and full workspace reloads compared with saving every interaction. Server validation still reads the workspace and audit history still stores before/after snapshots per batch, so exact D1 usage depends on workspace size. No periodic database writes or reads are made by the idle timer itself.
+
+## Verification and remaining integration
+
+`npm run check`: lint, TypeScript, 18 domain/auth/D1/queue tests and production build passed. `npm run test:e2e`: 17 authenticated local-browser tests passed, including touch nesting, keyboard visible targets, 320/390/430px layout/manifest checks, narrow date inputs, parent edits during child creation, zero writes before idle/one batch after idle, multi-batch writes with continued editing, exact lost-response retry after reload, stale reads, conflicts, offline draft recovery, Sydney midnight and confirmed-signout dialog.
+
+No deployment or remote D1 mutation was performed. Today provides the requested daily overview and shortcuts. Dot scheduling/delivery, agent authorization and paste/import remain later integrations; no schedule or send action was added. Actual Access logout on the hosted owner session and physical iPhone behavior are not proven by the synthetic local test identity.

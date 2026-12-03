@@ -26,6 +26,9 @@ export interface List extends BaseRecord {
   projectId: string | null;
 }
 export interface Item extends BaseRecord {
+  parentId: string | null;
+  description: string;
+  urgent: boolean;
   listId: string;
   dueDate: string | null;
   quantity: string;

@@ -28,6 +28,12 @@ export async function readWorkspace(db: D1Database): Promise<Workspace> {
         JSON.parse(String(row.data)),
       ),
     });
+  state.items = state.items.map((item) => ({
+    ...item,
+    parentId: item.parentId ?? null,
+    description: item.description ?? "",
+    urgent: item.urgent ?? false,
+  }));
   return state;
 }
 export async function applyBatch(

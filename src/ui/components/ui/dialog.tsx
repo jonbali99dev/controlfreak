@@ -5,10 +5,12 @@ export function Dialog({
   title,
   children,
   onClose,
+  hideTitle = false,
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
+  hideTitle?: boolean;
 }) {
   return (
     <DialogPrimitive.Root
@@ -20,7 +22,9 @@ export function Dialog({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="dialog-overlay" />
         <DialogPrimitive.Content className="dialog">
-          <DialogPrimitive.Title>{title}</DialogPrimitive.Title>
+          <DialogPrimitive.Title className={hideTitle ? "sr-only" : undefined}>
+            {title}
+          </DialogPrimitive.Title>
           <DialogPrimitive.Description className="sr-only">
             Edit the fields, then save your changes.
           </DialogPrimitive.Description>
