@@ -168,13 +168,25 @@ function validateState(state: Workspace) {
       throw new ActionError("INVALID_PROJECT");
   if (ids.size > 2000) throw new ActionError("WORKSPACE_LIMIT");
 }
+function validateBatch(input: ActionBatch) {
+  const parsed = batchSchema.safeParse(input);
+  if (!parsed.success) {
+    const index = parsed.error.issues.find((x) => x.path[0] === "operations")
+      ?.path[1];
+    throw new ActionError(
+      "INVALID_BATCH",
+      typeof index === "number" ? index : undefined,
+    );
+  }
+}
+
 export function authorizeOperations(
   state: Workspace,
   actor: Actor,
   batch: ActionBatch,
 ) {
   if (actor.scopes.includes("workspace:write")) return;
-  if (!Array.isArray(batch.operations)) throw new ActionError("INVALID_BATCH");
+  validateBatch(batch);
   batch.operations.forEach((op: Operation, index: number) => {
     const list =
       op.op === "items.create" && "data" in op
@@ -186,7 +198,7 @@ export function authorizeOperations(
       !actor.scopes.includes(
         list.kind === "shopping" ? "shopping:add" : "tasks:add",
       ) ||
-      ("data" in op && op.data.completed === true)
+      ("data" in op && ("position" in op.data || "completed" in op.data))
     )
       throw new ActionError("FORBIDDEN", index);
   });
@@ -196,16 +208,9 @@ export function applyOperations(
   actor: Actor,
   input: ActionBatch,
 ): Workspace {
-  authorizeOperations(original, actor, input);
-  const parsed = batchSchema.safeParse(input);
-  if (!parsed.success) {
-    const index = parsed.error.issues.find((x) => x.path[0] === "operations")
-      ?.path[1];
-    throw new ActionError(
-      "INVALID_BATCH",
-      typeof index === "number" ? index : undefined,
-    );
-  }
+  const ownerWrite = actor.scopes.includes("workspace:write");
+  if (ownerWrite) validateBatch(input);
+  else authorizeOperations(original, actor, input);
   const state = structuredClone(original);
   input.operations.forEach((op, index) => {
     try {
@@ -214,7 +219,16 @@ export function applyOperations(
       const existing = rows.find((x) => x.id === op.id);
       if (action === "create") {
         if (existing) throw new ActionError("DUPLICATE_ID");
-        const data = fields[entity].parse("data" in op ? op.data : {});
+        let inputData = "data" in op ? op.data : {};
+        if (!ownerWrite && entity === "items") {
+          const position = state.items.reduce(
+            (max, item) =>
+              item.listId === inputData.listId ? Math.max(max, item.position) : max,
+            -1,
+          ) + 1;
+          inputData = { ...inputData, position };
+        }
+        const data = fields[entity].parse(inputData);
         rows.push({ ...data, id: op.id, revision: 1, archivedAt: null });
       } else {
         if (!existing) throw new ActionError("NOT_FOUND");
