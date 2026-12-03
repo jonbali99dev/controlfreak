@@ -46,7 +46,9 @@ Use `docs/handoffs/project-port-pilot.md` and the [Cloud Handbook project regist
 
 ## Release and recovery
 
-The full-access MCP release runs Worker version `6beea4d3-7611-4a3c-8103-6734a332279c` in deployment `bdfed376-91d2-44c7-83d7-4e0c47126137` from commit `6e60f81` ([PR #9](https://github.com/jonbali99dev/controlfreak/pull/9)). It uses the existing production D1 and OAuth KV bindings and has no database migration.
+The current consent fix is Worker version `b9c41f79-3561-4e0c-a8e1-57a47e3f1fb2` in deployment `e070f632-63c0-4ee5-a8a0-05bb0cbb8178` from commit `ba46cb2`. It makes the full workspace choice visible even when ChatGPT requests only its initial read scope.
+
+The first full-access MCP release used Worker version `6beea4d3-7611-4a3c-8103-6734a332279c` in deployment `bdfed376-91d2-44c7-83d7-4e0c47126137` from commit `6e60f81` ([PR #9](https://github.com/jonbali99dev/controlfreak/pull/9)). It uses the existing production D1 and OAuth KV bindings and has no database migration.
 
 The initial production release is Cloudflare Worker version `e1a505c4-096b-43fd-b95e-e061a3907ee9`, deployment `a3d0e015-1348-439d-bffa-9ca9a592c421`. The runtime source is commit `3a0ff7f` with the production build configuration from [PR #8](https://github.com/jonbali99dev/controlfreak/pull/8). Cloudflare readback verified the production D1 and KV bindings, exact passkey origin, MCP configuration, and disabled preview-version aliases.
 
