@@ -45,12 +45,19 @@ Controlfreak's OAuth grant and ChatGPT's enabled tools are separate. A full OAut
 - Treat the MCP route, tool names, versioned fields and record IDs as a public contract. Source files, components and D1 tables can move independently when the Worker continues to translate to the same contract. Add optional fields compatibly and keep existing meanings and defaults. For a breaking rename, type change or removal, accept the old fields through the version 1 adapter and add a new contract before retiring the old one. Keep OAuth bindings and the hostname during a code-only release so grants can survive.
 - When a field or relationship changes, update the shared domain schema, storage mapping and app together. Exercise old records and omitted patch fields, verify the discovered tool schemas and test read and write over OAuth with both old and new grants before deploying. When a client caches the tool catalog, refresh tools in the existing connector. Request fresh consent when adding scopes.
 
-## Cloudflare inbox for chat content
+## Live ControlFreak commands through Cloudflare
 
-- The production Worker binds a separate D1 database, `controlfreak-inbox`, as `INBOX`. The canonical tasks, lists, projects, chat links and receipts remain in `DB`. Apply `migrations-inbox/0001_inbox.sql` only to the inbox database. Set `CONTROLFREAK_INBOX_D1_ID` at build and package time. A deployment without this binding returns `INBOX_NOT_CONFIGURED` for inbox pulls.
-- Use the [ControlFreak inbox skill](.agents/skills/controlfreak-inbox/SKILL.md) in a chat that has Cloudflare D1 write tools. The skill is the operating instruction and can be reused alongside the Cloudflare plugin. It does not add tools to chats by itself. The connected Cloudflare tool can have wider account permissions than the skill needs. Regular chat availability depends on the account and surface.
-- The inbox accepts proposals to append tasks or shopping items to one existing list. Projects, chat links, list structure, edits, archives and code remain outside this inbox contract. The Worker validates against the existing import schema, then uses the same owner review, apply and undo flow as a pasted import.
-- In the app, open **Import**, enter the inbox request ID, select **Pull from inbox**, and review the destination and additions before applying. A pull requires the owner session and reads exactly one inbox row. The review and receipt are keyed by the original ID in the workspace database. Repeated pulls and exact saves reuse the same review and receipt. If an already-reviewed payload changes, use a new ID. Deleting an inbox row removes the staged copy without deleting the canonical receipt or saved items.
+The `controlfreak-control` Workflow runs the `ControlfreakControl` entry point on the production Worker. It shares the app's main `DB` binding. Chat changes use the existing revision, hierarchy, idempotency and receipt rules, and are applied as soon as the workflow runs. The former inbox has no runtime binding. It remains available in Cloudflare as an archive of staged proposals. Staged proposals were never committed automatically. The app's manual paste import remains available.
+
+Use the [ControlFreak skill](.agents/skills/controlfreak/SKILL.md) with the Cloudflare connector. It calls the [Workflows REST API](https://developers.cloudflare.com/workflows/build/trigger-workflows/) and reads the result. The entry point accepts three version 1 commands:
+
+- `sweep` returns the current workspace revision, Sydney-date counts and up to 15 open items with dates, list names and record revisions. It excludes completed or hidden items and prioritizes overdue and due-today work. A sweep reads saved state at invocation.
+- `read` uses the same paged records and filters as `workspace_read`.
+- `apply` uses the same task, list, project and chat operations as `workspace_apply`. There is no ControlFreak review step. A successful output includes the saved receipt. Reading again after the receipt sees the committed state.
+
+The Cloudflare account authorizes workflow starts. Keep the public app's owner sign-in and the existing MCP OAuth grants. ChatGPT decides which connector actions to surface and when to ask for confirmation. Use this workflow in Dot only where the Cloudflare connector is available. This path is on demand and does not schedule chat messages.
+
+When deploying the Workflow for the first time, use Cloudflare `PUT /accounts/<accountId>/workflows/controlfreak-control` with script name `controlfreak` and class name `ControlfreakControl` after the Worker is live. On later deploys confirm the same definition and smoke-test against the new runtime. The Workflow keeps small execution records, while the authoritative data and mutation receipts stay in D1.
 
 ## Project port
 
@@ -60,7 +67,7 @@ Use `docs/handoffs/project-port-pilot.md` and the [Cloud Handbook project regist
 
 ## Release and recovery
 
-The reviewed inbox runs on Worker version `f1062e22-3c2d-43dc-a0e3-742a3a881a01` in deployment `9d61a24e-d462-47b1-86ea-6ebd18a5580e` from commit `667d5ff` ([PR #10](https://github.com/jonbali99dev/controlfreak/pull/10)). Its migration ran only against the dedicated inbox D1.
+The earlier reviewed inbox used Worker version `f1062e22-3c2d-43dc-a0e3-742a3a881a01` in deployment `9d61a24e-d462-47b1-86ea-6ebd18a5580e` from commit `667d5ff` ([PR #10](https://github.com/jonbali99dev/controlfreak/pull/10)). Its migration ran only against the dedicated inbox D1.
 
 The consent fix is Worker version `b9c41f79-3561-4e0c-a8e1-57a47e3f1fb2` in deployment `e070f632-63c0-4ee5-a8a0-05bb0cbb8178` from commit `ba46cb2`. It makes the full workspace choice visible even when ChatGPT requests only its initial read scope.
 

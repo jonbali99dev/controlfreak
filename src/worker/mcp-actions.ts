@@ -175,6 +175,14 @@ export const workspaceReadSchema = z.strictObject({
 export async function readWorkspaceRecords(
   db: D1Database,
   grant: ConnectionGrant,
+  input: z.infer<typeof workspaceReadSchema>,
+) {
+  await requireScope(db, grant, "workspace:manage");
+  return readWorkspacePage(db, input);
+}
+
+export async function readWorkspacePage(
+  db: D1Database,
   {
     entity,
     id,
@@ -183,7 +191,6 @@ export async function readWorkspaceRecords(
     offset,
   }: z.infer<typeof workspaceReadSchema>,
 ) {
-  await requireScope(db, grant, "workspace:manage");
   const state = await readWorkspace(db);
   const records = state[entity].filter(
     (record) =>
