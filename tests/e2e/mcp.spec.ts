@@ -255,11 +255,11 @@ test("owner grants, upgrades and revokes workspace tool permissions", async ({
   const workspaceClient = await register();
   expect(workspaceClient.status()).toBe(201);
   const { client_id: workspaceClientId } = await workspaceClient.json();
-  const workspaceFlow = authorize(
-    workspaceClientId,
-    "lists:read lists:append workspace:manage",
-  );
+  const workspaceFlow = authorize(workspaceClientId, "lists:read");
   await page.goto(workspaceFlow.url);
+  await expect(
+    page.getByRole("button", { name: "Allow full workspace access" }),
+  ).toBeVisible({ timeout: 1500 });
   await page
     .getByRole("button", { name: "Allow full workspace access" })
     .click();
@@ -276,7 +276,11 @@ test("owner grants, upgrades and revokes workspace tool permissions", async ({
   });
   expect(workspaceToken.status(), await workspaceToken.text()).toBe(200);
   const tokenData = await workspaceToken.json();
-  expect(tokenData.scope.split(" ")).toContain("workspace:manage");
+  expect(tokenData.scope.split(" ")).toEqual([
+    "lists:read",
+    "lists:append",
+    "workspace:manage",
+  ]);
   const invoke = async (
     name: string,
     args: object,

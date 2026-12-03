@@ -168,7 +168,6 @@ async function consent(
     listIsVisible(state, list.id),
   );
   const canAppend = authorization.scope.includes("lists:append");
-  const canManage = authorization.scope.includes("workspace:manage");
   if (request.method === "GET") {
     const choices = activeLists
       .map(
@@ -186,7 +185,9 @@ async function consent(
         escapeHtml(clientName) +
         ". Callback host: " +
         escapeHtml(callback.hostname) +
-        ".</p><p>For limited access, select up to 25 lists.</p>" +
+        ".</p>" +
+        '<form method="post"><h2>Full workspace access</h2><p>Allow this connection to read and edit all current and future projects, chat links, lists and items, including archives.</p><p><button type="submit" name="access" value="workspace">Allow full workspace access</button></p></form>' +
+        "<h2>Selected lists only</h2><p>For limited access, select up to 25 lists.</p>" +
         (choices
           ? '<form method="post">' +
             choices +
@@ -195,9 +196,6 @@ async function consent(
               : "") +
             '<p><button type="submit">Allow access</button></p></form>'
           : "<p>Create a list in Controlfreak before connecting.</p>") +
-        (canManage
-          ? '<form method="post"><p>Full access allows this connection to read and edit all current and future projects, chats, lists and items, including archived records. It can reorganize and archive workspace data.</p><p><button type="submit" name="access" value="workspace">Allow full workspace access</button></p></form>'
-          : "") +
         '<p><a href="' +
         connectionsPath +
         '">Manage connections</a></p>',
@@ -206,19 +204,16 @@ async function consent(
   }
   const fields = new URLSearchParams(await request.text());
   const fullAccess = fields.get("access") === "workspace";
-  if (fullAccess && !canManage)
-    return plain("Full workspace access was not requested", 400);
   const listIds = fullAccess ? [] : [...new Set(fields.getAll("list"))];
   const grant = grantSchema.safeParse({
     id: crypto.randomUUID(),
     listIds,
-    scopes: [
-      "lists:read",
-      ...(canAppend && (fullAccess || fields.get("append") === "yes")
-        ? ["lists:append"]
-        : []),
-      ...(fullAccess ? ["workspace:manage"] : []),
-    ],
+    // The owner can explicitly approve more than a client's initial discovery request.
+    scopes: fullAccess
+      ? [...mcpScopes]
+      : canAppend && fields.get("append") === "yes"
+        ? ["lists:read", "lists:append"]
+        : ["lists:read"],
   });
   if (
     !grant.success ||
