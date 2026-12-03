@@ -2,8 +2,13 @@
 
 Private phone-first task, project, and shopping lists. ChatGPT and Dot are the intended day-to-day assistants. Codex is for building and maintaining the project.
 
+- [Production structure and operating guide](STRUCTURE.md)
+- [Interface design reference](docs/interface-design.md)
+- [Interface restructure and saving behavior](docs/handoffs/interface-restructure.md)
 - [Product brief and decisions](docs/product-brief.md)
 - [Development plan and acceptance checks](docs/superpowers/plans/2026-12-03-controlfreak.md)
+- [Chat integration and project porting](docs/handoffs/chat-integration.md)
+- [Live Controlfreak MCP setup](docs/handoffs/live-mcp.md)
 - [Project codes and handbook workflow](https://github.com/jonbali99dev/cloud-handbook/blob/main/00-organization/REFERENCE-GUIDE.md)
 
 ## Start a fresh Codex chat
@@ -34,3 +39,5 @@ npm run test:e2e
 ```
 
 The browser suite uses a loopback-only signed synthetic identity and temporary local D1 state. It does not prove owner email-PIN sign-in or iOS installation. No inference API keys are used.
+
+The production app uses owner-only passkey authentication. See the [production structure and operating guide](STRUCTURE.md) and the [passkey recovery runbook](docs/handoffs/owner-preview.md). The minimal login page is public; app routes, data and app assets require a verified owner session.

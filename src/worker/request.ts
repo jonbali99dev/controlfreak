@@ -8,7 +8,18 @@ export async function readMutation(request: Request): Promise<unknown> {
     throw new ActionError("ORIGIN_REJECTED");
   if (request.headers.get("Content-Type")?.split(";")[0] !== "application/json")
     throw new ActionError("JSON_REQUIRED");
-  if (Number(request.headers.get("Content-Length")) > 16384)
+  const combined = await readBoundedBody(request);
+  try {
+    return JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(combined),
+    );
+  } catch {
+    throw new ActionError("INVALID_BATCH");
+  }
+}
+
+export async function readBoundedBody(request: Request, maxBytes = 16384) {
+  if (Number(request.headers.get("Content-Length")) > maxBytes)
     throw new ActionError("BATCH_TOO_LARGE");
   const reader = request.body?.getReader();
   if (!reader) throw new ActionError("INVALID_BATCH");
@@ -18,7 +29,7 @@ export async function readMutation(request: Request): Promise<unknown> {
     const { done, value } = await reader.read();
     if (done) break;
     bytes += value.byteLength;
-    if (bytes > 16384) {
+    if (bytes > maxBytes) {
       await reader.cancel();
       throw new ActionError("BATCH_TOO_LARGE");
     }
@@ -30,11 +41,5 @@ export async function readMutation(request: Request): Promise<unknown> {
     combined.set(chunk, offset);
     offset += chunk.length;
   }
-  try {
-    return JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(combined),
-    );
-  } catch {
-    throw new ActionError("INVALID_BATCH");
-  }
+  return combined;
 }

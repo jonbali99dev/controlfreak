@@ -1,4 +1,5 @@
-import { listIsVisible } from "./selectors";
+import { HEADER_COLOUR_VALUES } from "./colours";
+import { itemIsVisible, listIsVisible } from "./selectors";
 export {
   emptyWorkspace,
   groupsDates,
@@ -43,6 +44,7 @@ const fields = {
   projects: z
     .object({
       ...common,
+      color: z.enum(HEADER_COLOUR_VALUES).nullable().default(null),
       code: z.string().regex(/^[a-z][a-z0-9]{0,15}$/),
       goal: z.string().max(2000).default(""),
       stack: z.string().max(1000).default(""),
@@ -55,6 +57,7 @@ const fields = {
   lists: z
     .object({
       ...common,
+      color: z.enum(HEADER_COLOUR_VALUES).nullable().default(null),
       kind: z.enum(["todo", "shopping"]),
       parentId: id.nullable().default(null),
       projectId: id.nullable().default(null),
@@ -64,6 +67,9 @@ const fields = {
     .object({
       ...common,
       listId: id,
+      parentId: id.nullable().default(null),
+      description: z.string().max(2000).default(""),
+      urgent: z.boolean().default(false),
       dueDate: date.nullable().default(null),
       quantity: z.string().max(80).default(""),
       completed: z.boolean().default(false),
@@ -160,6 +166,15 @@ function validateState(state: Workspace) {
   for (const item of state.items) {
     const list = state.lists.find((x) => x.id === item.listId);
     if (!list) throw new ActionError("INVALID_LIST");
+    const visited = new Set([item.id]);
+    let parentId = item.parentId;
+    while (parentId) {
+      const parent = state.items.find((x) => x.id === parentId);
+      if (!parent || visited.has(parentId) || parent.listId !== item.listId)
+        throw new ActionError("INVALID_ITEM_PARENT");
+      visited.add(parentId);
+      parentId = parent.parentId;
+    }
     if (list.kind === "shopping" && item.dueDate)
       throw new ActionError("SHOPPING_DATE");
   }
@@ -168,13 +183,25 @@ function validateState(state: Workspace) {
       throw new ActionError("INVALID_PROJECT");
   if (ids.size > 2000) throw new ActionError("WORKSPACE_LIMIT");
 }
+function validateBatch(input: ActionBatch) {
+  const parsed = batchSchema.safeParse(input);
+  if (!parsed.success) {
+    const index = parsed.error.issues.find((x) => x.path[0] === "operations")
+      ?.path[1];
+    throw new ActionError(
+      "INVALID_BATCH",
+      typeof index === "number" ? index : undefined,
+    );
+  }
+}
+
 export function authorizeOperations(
   state: Workspace,
   actor: Actor,
   batch: ActionBatch,
 ) {
   if (actor.scopes.includes("workspace:write")) return;
-  if (!Array.isArray(batch.operations)) throw new ActionError("INVALID_BATCH");
+  validateBatch(batch);
   batch.operations.forEach((op: Operation, index: number) => {
     const list =
       op.op === "items.create" && "data" in op
@@ -186,7 +213,10 @@ export function authorizeOperations(
       !actor.scopes.includes(
         list.kind === "shopping" ? "shopping:add" : "tasks:add",
       ) ||
-      ("data" in op && op.data.completed === true)
+      ("data" in op &&
+        Object.keys(op.data).some(
+          (key) => !["title", "listId", "dueDate", "quantity"].includes(key),
+        ))
     )
       throw new ActionError("FORBIDDEN", index);
   });
@@ -196,16 +226,9 @@ export function applyOperations(
   actor: Actor,
   input: ActionBatch,
 ): Workspace {
-  authorizeOperations(original, actor, input);
-  const parsed = batchSchema.safeParse(input);
-  if (!parsed.success) {
-    const index = parsed.error.issues.find((x) => x.path[0] === "operations")
-      ?.path[1];
-    throw new ActionError(
-      "INVALID_BATCH",
-      typeof index === "number" ? index : undefined,
-    );
-  }
+  const ownerWrite = actor.scopes.includes("workspace:write");
+  if (ownerWrite) validateBatch(input);
+  else authorizeOperations(original, actor, input);
   const state = structuredClone(original);
   input.operations.forEach((op, index) => {
     try {
@@ -214,7 +237,19 @@ export function applyOperations(
       const existing = rows.find((x) => x.id === op.id);
       if (action === "create") {
         if (existing) throw new ActionError("DUPLICATE_ID");
-        const data = fields[entity].parse("data" in op ? op.data : {});
+        let inputData = "data" in op ? op.data : {};
+        if (!ownerWrite && entity === "items") {
+          const position =
+            state.items.reduce(
+              (max, item) =>
+                item.listId === inputData.listId
+                  ? Math.max(max, item.position)
+                  : max,
+              -1,
+            ) + 1;
+          inputData = { ...inputData, position };
+        }
+        const data = fields[entity].parse(inputData);
         rows.push({ ...data, id: op.id, revision: 1, archivedAt: null });
       } else {
         if (!existing) throw new ActionError("NOT_FOUND");
@@ -252,10 +287,7 @@ export function applyOperations(
       }
       validateState(state);
       if (action === "create" || action === "update") {
-        if (
-          entity === "items" &&
-          !listIsVisible(state, state.items.find((x) => x.id === op.id)!.listId)
-        )
+        if (entity === "items" && !itemIsVisible(state, op.id))
           throw new ActionError("ARCHIVED_DESTINATION");
         if (entity === "chats") {
           const chat = state.chats.find((x) => x.id === op.id)!;

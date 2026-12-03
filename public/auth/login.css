@@ -1,0 +1,93 @@
+:root {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  color: #f8f8f6;
+  background: #0b0b0b;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: 24px 16px max(24px, env(safe-area-inset-bottom));
+}
+main {
+  max-width: 440px;
+  margin: 5vh auto;
+  border: 1px solid;
+  padding: 24px;
+}
+h1 {
+  font-size: 24px;
+  line-height: 1.1;
+}
+p {
+  line-height: 1.5;
+}
+button,
+input:not([type="checkbox"]) {
+  display: block;
+  width: 100%;
+  font: inherit;
+  min-height: 44px;
+  border: 1px solid;
+  padding: 10px;
+  margin-block: 12px;
+  overflow-wrap: anywhere;
+}
+button {
+  background: #f8f8f6;
+  color: #0b0b0b;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  vertical-align: middle;
+  margin-right: 8px;
+}
+label {
+  display: block;
+  margin-top: 14px;
+}
+details {
+  margin-top: 24px;
+}
+summary {
+  cursor: pointer;
+  padding-block: 12px;
+}
+#error {
+  color: #f8f8f6;
+  overflow-wrap: anywhere;
+}
+:focus-visible {
+  outline: 3px solid #f8f8f6;
+  outline-offset: 3px;
+}
+[hidden] {
+  display: none !important;
+}
+
+button,
+input,
+main {
+  border-radius: 0;
+}
+input:not([type="checkbox"]) {
+  background: #111111;
+  color: #f8f8f6;
+  font-size: 16px;
+}
+
+h1 {
+  font-weight: 700;
+  text-transform: uppercase;
+}
+button {
+  font-weight: 700;
+}

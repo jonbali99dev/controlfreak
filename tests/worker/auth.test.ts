@@ -45,6 +45,20 @@ it("rejectsUnauthorizedDirectApiAccess", async () => {
       ).rejects.toThrow();
     }
     const jwt = await sign("owner@example.test", Date.now() / 1000 + 120);
+    const ownerRequest = new Request("http://127.0.0.1/api/v1/workspace", {
+      headers: { "Cf-Access-Jwt-Assertion": jwt },
+    });
+    await expect(
+      browserActor(ownerRequest, { ...env, AUTH_MODE: "" }),
+    ).rejects.toThrow("AUTH_NOT_CONFIGURED");
+    await expect(
+      browserActor(ownerRequest, {
+        ...env,
+        APP_ORIGIN: "https://preview.example.test",
+        PASSKEY_RP_ID: "preview.example.test",
+      }),
+    ).rejects.toThrow("AUTH_NOT_CONFIGURED");
+
     expect(
       (
         await browserActor(

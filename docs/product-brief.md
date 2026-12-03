@@ -11,7 +11,7 @@ Controlfreak is a private mobile controller for what Jon needs to do in real lif
 
 ## Architecture decisions
 
-**Use one Worker application and database.** Workers Static Assets serves the mobile UI. The Worker API owns list operations and Cloudflare D1 holds app state. Use Cloudflare Access with Jon's email allowlisted and one-time PIN for the browser. GitHub stores code, migrations, and handoffs. Coding agents use GitHub for development activity.
+**Use one Worker application and database.** Workers Static Assets serves the mobile UI. The Worker API owns list operations and Cloudflare D1 holds app state. Use owner-only passkeys in the app for the browser, as Jon selected on 3 December 2026 to avoid a separate authentication subscription/onboarding. Require a private one-time first-enrollment code and keep an offline recovery code. Cloudflare Access remains an explicit legacy mode; it is not required for the passkey preview. GitHub stores code, migrations, and handoffs. Coding agents use GitHub for development activity.
 
 **Use one server-side action layer and one optional MCP adapter.** The web UI, reviewed imports, and authorized MCP calls all use the same validation and mutation rules. Cloudflare can host the MCP transport and OAuth integration. It is the action service that enforces allowed operations, scopes, confirmation, batch limits, idempotency, and audit. Browser and agent authorization are separate trust paths. Start with an app service and thin adapters in one repository.
 

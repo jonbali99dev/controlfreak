@@ -8,6 +8,7 @@ import {
   type Workspace,
 } from "../domain/contracts";
 import { applyOperations, authorizeOperations } from "../domain/lists";
+import { activeConnectionSql, isActiveConnection } from "./mcp-grants";
 type BatchContext =
   | {
       kind: "import";
@@ -15,7 +16,8 @@ type BatchContext =
       destinationId: string;
       destinationKind: "todo" | "shopping";
     }
-  | { kind: "import-undo"; sourceBatchId: string };
+  | { kind: "import-undo"; sourceBatchId: string }
+  | { kind: "mcp"; connectionId: string };
 const entities: Entity[] = ["projects", "lists", "items", "chats"];
 export async function readWorkspace(db: D1Database): Promise<Workspace> {
   const results = await db.batch<Record<string, unknown>>([
@@ -37,6 +39,12 @@ export async function readWorkspace(db: D1Database): Promise<Workspace> {
         JSON.parse(String(row.data)),
       ),
     });
+  state.items = state.items.map((item) => ({
+    ...item,
+    parentId: item.parentId ?? null,
+    description: item.description ?? "",
+    urgent: item.urgent ?? false,
+  }));
   return state;
 }
 export async function applyBatch(
@@ -48,12 +56,13 @@ export async function applyBatch(
 ): Promise<BatchReceipt> {
   if (!actor.scopes.includes("workspace:write"))
     authorizeOperations(await readWorkspace(db), actor, batch);
-  const validKey = context
-    ? requestId ===
-      (context.kind === "import"
-        ? "import:" + context.previewId
-        : "undo:" + context.sourceBatchId)
-    : /^[A-Za-z0-9_-]{1,100}$/.test(requestId);
+  const validKey =
+    context && context.kind !== "mcp"
+      ? requestId ===
+        (context.kind === "import"
+          ? "import:" + context.previewId
+          : "undo:" + context.sourceBatchId)
+      : /^[A-Za-z0-9_-]{1,100}$/.test(requestId);
   if (!validKey) throw new ActionError("INVALID_IDEMPOTENCY_KEY");
   const encoded = new TextEncoder().encode(JSON.stringify(batch));
   if (context?.kind !== "import" && encoded.length > 16384)
@@ -71,6 +80,11 @@ export async function applyBatch(
     fingerprint: string;
     receipt: string;
   }): Promise<BatchReceipt> {
+    if (
+      context?.kind === "mcp" &&
+      !(await isActiveConnection(db, context.connectionId))
+    )
+      throw new ActionError("FORBIDDEN");
     if (!matches(prior.fingerprint))
       throw new ActionError("IDEMPOTENCY_CONFLICT");
     const saved = JSON.parse(prior.receipt) as BatchReceipt;
@@ -140,6 +154,18 @@ export async function applyBatch(
     workspaceRevision: after.revision,
   };
   const statements = [
+    ...(context?.kind === "mcp"
+      ? [
+          db
+            .prepare(
+              "INSERT INTO mutation_guard(value) VALUES (EXISTS(" +
+                activeConnectionSql +
+                "))",
+            )
+            .bind(context.connectionId),
+          db.prepare("DELETE FROM mutation_guard"),
+        ]
+      : []),
     db
       .prepare(
         "UPDATE workspace SET revision=revision+1 WHERE id=1 AND revision=?",
@@ -247,6 +273,11 @@ export async function applyBatch(
       .bind(actor.id, requestId)
       .first<{ fingerprint: string; receipt: string }>();
     if (retry) return replay(retry);
+    if (
+      context?.kind === "mcp" &&
+      !(await isActiveConnection(db, context.connectionId))
+    )
+      throw new ActionError("FORBIDDEN");
     if ((await readWorkspace(db)).revision !== before.revision)
       throw new ActionError("REVISION_CONFLICT");
     throw new ActionError("PERSISTENCE_FAILED");

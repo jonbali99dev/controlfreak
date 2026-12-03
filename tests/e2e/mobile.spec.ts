@@ -1,3 +1,4 @@
+import type { Workspace } from "../../src/domain/contracts";
 import { test, expect } from "@playwright/test";
 async function authenticate(
   context: import("@playwright/test").BrowserContext,
@@ -61,6 +62,7 @@ test("sharesUpdatesAcrossEntryRoutes", async ({ page }) => {
   await expect(
     page.getByText("Call the workshop", { exact: true }),
   ).toHaveCount(1);
+  await push(page);
   await page.goto("/shopping");
   await page.getByRole("button", { name: "New list", exact: true }).click();
   await page.getByLabel("Name", { exact: true }).fill("Groceries");
@@ -70,6 +72,7 @@ test("sharesUpdatesAcrossEntryRoutes", async ({ page }) => {
   await page
     .getByRole("checkbox", { name: "Complete Oats", exact: true })
     .click();
+  await push(page);
   await page.reload();
   await expect(
     page.getByRole("checkbox", { name: "Complete Oats", exact: true }),
@@ -114,30 +117,41 @@ test("manually edits project metadata, confirmed chats and activity", async ({
   await expect(
     page.getByRole("link", { name: "ctrl_Build mobile lists" }),
   ).toHaveAttribute("href", "https://chatgpt.com/c/synthetic-test");
+  await page
+    .getByRole("button", { name: "Add project task", exact: true })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "New list", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.screenshot({
     path: "test-results/projects-phone.png",
     fullPage: true,
   });
 });
-test("keepsUnsavedDraftOnExpiredSession", async ({ page, context }) => {
+test("keeps local changes on expired session and pushes after reauthentication", async ({
+  page,
+  context,
+}) => {
   await page.goto("/todo");
   await page.getByRole("button", { name: "New list", exact: true }).click();
   await page.getByLabel("Name", { exact: true }).fill("Unsaved draft");
-  await context.clearCookies();
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText(/Session expired/)).toBeVisible();
-  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
-    "Unsaved draft",
-  );
+  await context.clearCookies();
+  await page.getByRole("button", { name: "Push changes", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Session expired");
   await expect(
-    page.getByRole("dialog").getByRole("link", { name: "Sign in again" }),
-  ).toHaveAttribute("target", "_blank");
+    page.getByRole("button", { name: /^Unsaved draft/ }),
+  ).toBeVisible();
   await authenticate(context);
   await page.getByRole("button", { name: "Retry connection" }).click();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: /Unsaved draft/ }),
-  ).toBeVisible();
+  await push(page);
+  const state = await workspace(page);
+  expect(
+    state.lists.some(
+      (list: { title: string }) => list.title === "Unsaved draft",
+    ),
+  ).toBe(true);
 });
 test("rejects unauthenticated direct API and cross-origin writes", async ({
   request,
@@ -156,36 +170,39 @@ test("rejects unauthenticated direct API and cross-origin writes", async ({
   });
   expect(response.status()).toBe(403);
 });
-test("retries a lost save response without creating a duplicate", async ({
+test("retries a lost push response with the same key after reload", async ({
   page,
 }) => {
   await page.goto("/todo");
   await page.getByRole("button", { name: "New list", exact: true }).click();
   await page.getByLabel("Name", { exact: true }).fill("Retry safe");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const keys: string[] = [];
   let lost = false;
   await page.route("**/api/v1/batches", async (route) => {
+    keys.push(route.request().headers()["idempotency-key"]);
     if (!lost) {
       lost = true;
       await route.fetch();
       await route.abort("failed");
     } else await route.continue();
   });
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(
-    page.getByRole("dialog").getByText(/Connection unavailable/),
-  ).toBeVisible();
+  await page.getByRole("button", { name: "Push changes", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("changes are kept");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(
-    page.getByRole("button", { name: /^Retry safe/, includeHidden: true }),
-  ).toHaveCount(1);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  const state = (await page.evaluate(
-    async () => await (await fetch("/api/v1/workspace")).json(),
-  )) as { lists: { title: string }[] };
-  expect(state.lists.filter((x) => x.title === "Retry safe")).toHaveLength(1);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.reload();
+  await expect(page.getByRole("button", { name: /^Retry safe/ })).toHaveCount(
+    1,
+  );
+  await push(page);
+  expect(keys[1]).toBe(keys[0]);
+  expect(
+    (await workspace(page)).lists.filter(
+      (list: { title: string }) => list.title === "Retry safe",
+    ),
+  ).toHaveLength(1);
 });
-
 test("fits narrow phones and supplies distinct authenticated entry manifests", async ({
   page,
 }) => {
@@ -246,7 +263,7 @@ test("uses browser credentials for the real manifest request", async ({
   expect(manifest.errors).toEqual([]);
   expect(JSON.parse(manifest.data || "{}").start_url).toBe("/todo");
 });
-test("keeps authoritative completion after another tab wins a revision race", async ({
+test("preserves a conflicting draft until explicitly discarded", async ({
   page,
 }) => {
   await seed(page, [
@@ -258,11 +275,7 @@ test("keeps authoritative completion after another tab wins a revision race", as
     {
       op: "items.create",
       id: "conflict-item",
-      data: {
-        title: "Conflict item",
-        listId: "conflict-list",
-        dueDate: "2026-12-03",
-      },
+      data: { title: "Conflict item", listId: "conflict-list" },
     },
   ]);
   await page.goto("/todo");
@@ -276,12 +289,23 @@ test("keeps authoritative completion after another tab wins a revision race", as
       op: "items.update",
       id: "conflict-item",
       expectedRevision: 1,
-      data: { completed: true },
+      data: { title: "Updated elsewhere" },
     },
   ]);
   await checkbox.click();
-  await expect(page.getByRole("alert")).toContainText("changed elsewhere");
+  await page.getByRole("button", { name: "Push changes", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("conflict");
   await expect(checkbox).toBeChecked();
+  await page.getByRole("button", { name: "User menu" }).click();
+  await page.getByRole("button", { name: "Controls", exact: true }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Discard local changes" }).click();
+  await expect(
+    page.getByRole("button", { name: "Edit Updated elsewhere", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Push changes", exact: true }),
+  ).toBeDisabled();
 });
 test("ignores an older workspace read released after a successful save", async ({
   page,
@@ -334,9 +358,7 @@ test("ignores an older workspace read released after a successful save", async (
     }),
   ).toBeChecked();
 });
-test("advances due sections on a visible screen at Sydney midnight", async ({
-  page,
-}) => {
+test("updates prominent dates at Sydney midnight", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-12-02T12:59:59Z") });
   await seed(page, [
     {
@@ -355,120 +377,692 @@ test("advances due sections on a visible screen at Sydney midnight", async ({
     },
   ]);
   await page.goto("/todo");
-  const today = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Today", exact: true }) });
-  await expect(today.getByText("Midnight item", { exact: true })).toBeVisible();
+  const row = page.locator('[data-task-id="midnight-item"]');
+  await expect(row.locator("time")).toHaveText("Today");
   await page.clock.fastForward(2000);
-  const overdue = page.locator("section").filter({
-    has: page.getByRole("heading", { name: "Overdue", exact: true }),
-  });
-  await expect(
-    overdue.getByText("Midnight item", { exact: true }),
-  ).toBeVisible();
+  await expect(row.locator("time")).toHaveText("02.12");
+  await expect(row.locator("time")).toHaveClass("overdue-date");
 });
-
-test("reorders adjacent visible tasks and top-level list tabs", async ({
+test("drags tasks to reorder and nest, then collapses subtasks", async ({
   page,
 }) => {
   await seed(page, [
     {
       op: "lists.create",
-      id: "order-a",
-      data: { title: "Order A", kind: "todo", position: 100 },
+      id: "drag-list",
+      data: { title: "Drag list", kind: "todo" },
     },
+    ...["Alpha", "Beta", "Gamma"].map((title, position) => ({
+      op: "items.create",
+      id: `drag-${title}`,
+      data: { title, listId: "drag-list", position },
+    })),
+  ]);
+  await page.goto("/todo");
+  await page.getByRole("button", { name: /^Drag list/ }).click();
+  const handle = page.getByRole("button", { name: "Drag Alpha", exact: true });
+  await handle.focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".task-tree .item-title>span")).toHaveText([
+    "Beta",
+    "Alpha",
+    "Gamma",
+  ]);
+  const start = await page
+    .getByRole("button", { name: "Drag Gamma", exact: true })
+    .boundingBox();
+  const target = await page.locator('[data-task-id="drag-Beta"]').boundingBox();
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      {
+        x: start!.x + start!.width / 2,
+        y: start!.y + start!.height / 2,
+        id: 1,
+      },
+    ],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [
+      {
+        x: target!.x + target!.width / 2,
+        y: target!.y + target!.height / 2,
+        id: 1,
+      },
+    ],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await expect(
+    page.getByRole("button", { name: "Collapse Beta", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Collapse Beta", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Edit Gamma", exact: true }),
+  ).toBeHidden();
+  await page.getByRole("button", { name: "Expand Beta", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Edit Gamma", exact: true }),
+  ).toBeVisible();
+  await push(page);
+  expect(
+    (await workspace(page)).items.find(
+      (item: { id: string }) => item.id === "drag-Gamma",
+    )?.parentId,
+  ).toBe("drag-Beta");
+});
+test("adds comma-separated tasks immediately and saves once after idle", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await seed(page, [
     {
       op: "lists.create",
-      id: "order-child",
-      data: {
-        title: "Order child",
-        kind: "todo",
-        position: 101,
-        parentId: "order-a",
-      },
-    },
-    {
-      op: "lists.create",
-      id: "order-b",
-      data: { title: "Order B", kind: "todo", position: 102 },
-    },
-    {
-      op: "items.create",
-      id: "order-t1",
-      data: {
-        title: "First today",
-        listId: "order-a",
-        dueDate: "2026-12-03",
-        position: 100,
-      },
-    },
-    {
-      op: "items.create",
-      id: "order-u",
-      data: {
-        title: "Between upcoming",
-        listId: "order-a",
-        dueDate: "2026-12-04",
-        position: 101,
-      },
-    },
-    {
-      op: "items.create",
-      id: "order-t2",
-      data: {
-        title: "Second today",
-        listId: "order-a",
-        dueDate: "2026-12-03",
-        position: 102,
-      },
+      id: "idle-list",
+      data: { title: "Idle", kind: "todo" },
     },
   ]);
   await page.goto("/todo");
-  await page.getByRole("button", { name: /^Order A/ }).click();
-  await page
-    .getByRole("button", { name: "Move First today down", exact: true })
-    .click();
-  const today = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Today", exact: true }) });
-  await expect(today.locator(".item-title>span")).toHaveText([
-    "Second today",
-    "First today",
-  ]);
-  await page.getByRole("button", { name: "Move list right" }).click();
-  await expect(async () => {
-    const tabs = await page.locator(".tabs>button").allTextContents();
-    expect(tabs.findIndex((x) => x.startsWith("Order B"))).toBeLessThan(
-      tabs.findIndex((x) => x.startsWith("Order A")),
-    );
-  }).toPass();
+  await page.getByRole("button", { name: /^Idle/ }).click();
+  let writes = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/batches")) writes++;
+  });
+  await page.getByPlaceholder("What needs doing?").fill("One, Two, Three");
+  await page.getByRole("button", { name: "Add item", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Edit One", exact: true }),
+  ).toBeVisible();
+  expect(writes).toBe(0);
+  await expect(
+    page.getByRole("button", { name: "Push changes", exact: true }),
+  ).toBeEnabled();
+  await page.clock.fastForward(85000);
+  expect(writes).toBe(0);
+  await page.clock.fastForward(10000);
+  await expect(
+    page.getByRole("button", { name: "Push changes", exact: true }),
+  ).toBeDisabled();
+  expect(writes).toBe(1);
+  await page.clock.fastForward(120000);
+  expect(writes).toBe(1);
 });
-test("retries quick entry after a lost response and focus refresh", async ({
+test("edits task cards, adds subtasks and fits the date field on narrow phones", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "card-list",
+      data: { title: "Cards", kind: "todo" },
+    },
+    {
+      op: "items.create",
+      id: "card-item",
+      data: { title: "Card task", listId: "card-list" },
+    },
+  ]);
+  await page.goto("/todo");
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page
+    .getByRole("button", { name: "Edit Card task", exact: true })
+    .click();
+  await page.getByLabel("Name", { exact: true }).fill("Updated card");
+  await page
+    .getByLabel("Description", { exact: true })
+    .fill("Long description ".repeat(20));
+  await page.getByLabel("Due date", { exact: true }).fill("2026-12-03");
+  await page.getByLabel("Urgent", { exact: true }).check();
+  const bounds = await page
+    .getByLabel("Due date", { exact: true })
+    .boundingBox();
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(310);
+  expect(
+    await page
+      .getByLabel("Due date", { exact: true })
+      .evaluate((el) => getComputedStyle(el).fontSize),
+  ).toBe("16px");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Edit Updated card", exact: true })
+    .click();
+  await expect(page.getByLabel("Description", { exact: true })).toHaveValue(
+    "Long description ".repeat(20),
+  );
+  await page
+    .getByLabel("Name", { exact: true })
+    .fill("Saved while adding child");
+  await page.getByRole("button", { name: "Add subtask", exact: true }).click();
+  await page
+    .getByRole("textbox", { name: "New task title", exact: true })
+    .fill("Child card");
+  await page
+    .getByRole("button", { name: "Save new task", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Cancel new task", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", {
+      name: "Collapse Saved while adding child",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: "test-results/nested-tasks-phone.png",
+    fullPage: true,
+  });
+});
+test("shows today's overview and confirms sign out through the user menu", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Today", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("PRIVATE SPACE")).toHaveCount(0);
+  await page.getByRole("button", { name: "User menu" }).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Sign out?" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.screenshot({
+    path: "test-results/today-phone.png",
+    fullPage: true,
+  });
+});
+async function workspace(page: import("@playwright/test").Page) {
+  return page.evaluate(
+    async () => (await (await fetch("/api/v1/workspace")).json()) as Workspace,
+  );
+}
+async function push(page: import("@playwright/test").Page) {
+  await page.getByRole("button", { name: "Push changes", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Push changes", exact: true }),
+  ).toBeDisabled();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+}
+
+test("keeps edits instant while a multi-batch push is in flight", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "flight-list",
+      data: { title: "Flight", kind: "todo" },
+    },
+  ]);
+  await page.goto("/todo");
+  await page.getByRole("button", { name: /^Flight/ }).click();
+  await page
+    .getByPlaceholder("What needs doing?")
+    .fill(Array.from({ length: 30 }, (_, i) => `Flight ${i}`).join(","));
+  await page.getByRole("button", { name: "Add item", exact: true }).click();
+  let release!: () => void;
+  let started!: () => void;
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const ready = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  let writes = 0;
+  await page.route("**/api/v1/batches", async (route) => {
+    writes++;
+    if (writes === 1) {
+      started();
+      await blocked;
+    }
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Push changes", exact: true }).click();
+  await ready;
+  const checkbox = page.getByRole("checkbox", {
+    name: "Complete Flight 0",
+    exact: true,
+  });
+  await checkbox.check();
+  await expect(checkbox).toBeChecked();
+  release();
+  await expect(
+    page.getByRole("button", { name: "Push changes", exact: true }),
+  ).toBeDisabled();
+  expect(writes).toBe(2);
+  expect(
+    (await workspace(page)).items.find((item) => item.title === "Flight 0")
+      ?.completed,
+  ).toBe(true);
+});
+
+test("recovers a local draft when the server cannot be read", async ({
   page,
 }) => {
   await page.goto("/todo");
-  await expect(page.getByPlaceholder("What needs doing?")).toBeVisible();
-  let lost = false;
-  await page.route("**/api/v1/batches", async (route) => {
-    if (!lost) {
-      lost = true;
-      await route.fetch();
-      await route.abort("failed");
-    } else await route.continue();
-  });
-  await page.getByPlaceholder("What needs doing?").fill("Retry quick entry");
-  await page.getByRole("button", { name: "Add item", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("Connection unavailable");
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.getByRole("button", { name: "New list", exact: true }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Recovered offline");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.route("**/api/v1/workspace", (route) =>
+    route.fulfill({ status: 503, body: "unavailable" }),
+  );
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.reload();
   await expect(
-    page.getByText("Retry quick entry", { exact: true }),
+    page.getByRole("button", { name: /^Recovered offline/ }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Add item", exact: true }).click();
-  await expect(page.getByPlaceholder("What needs doing?")).toHaveValue("");
-  const state = (await page.evaluate(
-    async () => await (await fetch("/api/v1/workspace")).json(),
-  )) as { items: { title: string }[] };
+  await page.getByRole("button", { name: "User menu" }).click();
+  await page.getByRole("button", { name: "Controls", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Export workspace & draft" }),
+  ).toBeVisible();
+});
+
+test("keyboard dragging skips collapsed descendants", async ({ page }) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "keyboard-list",
+      data: { title: "Keyboard", kind: "todo" },
+    },
+    {
+      op: "items.create",
+      id: "keyboard-a",
+      data: { title: "Visible parent", listId: "keyboard-list", position: 0 },
+    },
+    {
+      op: "items.create",
+      id: "keyboard-c",
+      data: {
+        title: "Hidden child",
+        listId: "keyboard-list",
+        parentId: "keyboard-a",
+        position: 1,
+      },
+    },
+    {
+      op: "items.create",
+      id: "keyboard-b",
+      data: { title: "Visible sibling", listId: "keyboard-list", position: 2 },
+    },
+  ]);
+  await page.goto("/todo");
+  await page.getByRole("button", { name: /^Keyboard/ }).click();
+  await page
+    .getByRole("button", { name: "Collapse Visible parent", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Drag Visible sibling", exact: true })
+    .focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".task-tree .item-title>span")).toHaveText([
+    "Visible sibling",
+    "Visible parent",
+  ]);
+});
+
+test("opens a standalone overview with header sync and persistent text controls", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("navigation", { name: "Main navigation" }),
+  ).toHaveCount(0);
+  await expect(
+    page
+      .locator(".brand")
+      .getByRole("button", { name: "Push changes", exact: true }),
+  ).toBeVisible();
+  const manifest = await page.evaluate(async () =>
+    (
+      await fetch(
+        document.querySelector<HTMLLinkElement>("link[rel=manifest]")!.href,
+      )
+    ).json(),
+  );
+  expect((manifest as { start_url: string }).start_url).toBe("/");
+  await page.getByRole("button", { name: "To Do", exact: true }).click();
+  await expect(page.getByRole("navigation").getByRole("link")).toHaveCount(3);
+  await expect(
+    page
+      .getByRole("navigation")
+      .getByRole("link", { name: "Today", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "User menu" }).click();
+  await page.getByRole("button", { name: "Controls", exact: true }).click();
+  await page.getByLabel("Text size", { exact: true }).selectOption("large");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-text-size", "large");
+  await page.setViewportSize({ width: 320, height: 740 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
   expect(
-    state.items.filter((x) => x.title === "Retry quick entry"),
-  ).toHaveLength(1);
+    await page
+      .locator(".quick-entry")
+      .evaluate((el) => getComputedStyle(el).borderRadius),
+  ).toBe("0px");
+});
+
+test("list plus opens a focused inline task title instead of a details card", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "inline-list",
+      data: { title: "Inline list", kind: "todo" },
+    },
+  ]);
+  await page.goto("/todo");
+  await page.getByRole("button", { name: /^Inline list/ }).click();
+  await page
+    .getByRole("button", { name: "Add item to Inline list", exact: true })
+    .click();
+  const title = page.getByRole("textbox", {
+    name: "New task title",
+    exact: true,
+  });
+  await expect(title).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await title.fill("Written inline");
+  await title.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Edit Written inline", exact: true }),
+  ).toBeVisible();
+  await expect(title).toHaveValue("");
+  await title.press("Escape");
+  await expect(title).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Edit Written inline", exact: true })
+    .click();
+  await expect(
+    page.getByPlaceholder("Task title", { exact: true }),
+  ).toHaveValue("Written inline");
+});
+
+test("dropping into the gap between tasks updates order without nesting", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "gap-list",
+      data: { title: "Gap list", kind: "todo" },
+    },
+    ...["First gap", "Second gap", "Third gap"].map((title, position) => ({
+      op: "items.create",
+      id: `gap-${position}`,
+      data: { title, listId: "gap-list", position },
+    })),
+  ]);
+  await page.goto("/todo");
+  await page.getByRole("button", { name: /^Gap list/ }).click();
+  const start = await page
+    .getByRole("button", { name: "Drag Third gap", exact: true })
+    .boundingBox();
+  const target = await page.locator('[data-drop-before="gap-1"]').boundingBox();
+  await page.mouse.move(
+    start!.x + start!.width / 2,
+    start!.y + start!.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    target!.x + target!.width / 2,
+    target!.y + target!.height / 2,
+    { steps: 6 },
+  );
+  await page.mouse.up();
+  await expect(page.locator(".task-tree .item-title>span")).toHaveText([
+    "First gap",
+    "Third gap",
+    "Second gap",
+  ]);
+  await push(page);
+  const rows = (await workspace(page)).items
+    .filter((item) => item.listId === "gap-list")
+    .sort((a, b) => a.position - b.position);
+  expect(rows.map((item) => item.title)).toEqual([
+    "First gap",
+    "Third gap",
+    "Second gap",
+  ]);
+  expect(rows.every((item) => !item.parentId)).toBe(true);
+});
+
+test("overview and secondary project lists expose inline subtask entry", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "projects.create",
+      id: "multi-project",
+      data: { title: "Multiple lists", code: "multi" },
+    },
+    {
+      op: "lists.create",
+      id: "multi-one",
+      data: {
+        title: "First project list",
+        kind: "todo",
+        projectId: "multi-project",
+      },
+    },
+    {
+      op: "lists.create",
+      id: "multi-two",
+      data: {
+        title: "Second project list",
+        kind: "todo",
+        projectId: "multi-project",
+      },
+    },
+    {
+      op: "items.create",
+      id: "multi-parent",
+      data: {
+        title: "Overview parent",
+        listId: "multi-two",
+        dueDate: "2026-12-03",
+        urgent: true,
+      },
+    },
+  ]);
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Edit Overview parent", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Add subtask", exact: true }).click();
+  const input = page.getByRole("textbox", {
+    name: "New task title",
+    exact: true,
+  });
+  await expect(input).toBeFocused();
+  await input.fill("Overview child");
+  await input.press("Enter");
+  await input.press("Escape");
+  await expect(
+    page.getByRole("button", { name: "Edit Overview child", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: /multi.*Multiple lists/ }).click();
+  await page
+    .getByRole("button", { name: "Edit Overview parent", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Add subtask", exact: true }).click();
+  await expect(input).toBeFocused();
+});
+
+test("dropping on the top of a task row nests rather than reordering", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "row-nest-list",
+      data: { title: "Row nest", kind: "todo" },
+    },
+    ...["Source row", "Target row"].map((title, position) => ({
+      op: "items.create",
+      id: `row-nest-${position}`,
+      data: { title, listId: "row-nest-list", position },
+    })),
+  ]);
+  await page.goto("/todo");
+  await page.getByRole("button", { name: /^Row nest/ }).click();
+  const start = await page
+    .getByRole("button", { name: "Drag Source row", exact: true })
+    .boundingBox();
+  const target = await page
+    .locator('[data-task-id="row-nest-1"]')
+    .boundingBox();
+  await page.mouse.move(
+    start!.x + start!.width / 2,
+    start!.y + start!.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(target!.x + target!.width / 2, target!.y + 5, {
+    steps: 5,
+  });
+  await page.mouse.up();
+  await expect(
+    page.getByRole("button", { name: "Collapse Target row", exact: true }),
+  ).toBeVisible();
+});
+
+test("list header colour uses an 8 by 4 picker and persists contrasting header and tab blocks", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "colour-list",
+      data: { title: "Colour list", kind: "todo" },
+    },
+  ]);
+  await page.goto("/todo");
+  await page.setViewportSize({ width: 320, height: 740 });
+  const header = page.locator('[data-list-id="colour-list"] .section-label');
+  await page
+    .getByRole("button", { name: "Colour for Colour list", exact: true })
+    .click();
+  const grid = page.getByRole("grid", { name: "Header colours" });
+  await expect(grid.getByRole("button")).toHaveCount(32);
+  await expect(grid.getByRole("row")).toHaveCount(4);
+  const first = await grid
+    .getByRole("button", { name: "Deep red", exact: true })
+    .boundingBox();
+  const eighth = await grid
+    .getByRole("button", { name: "Deep pink", exact: true })
+    .boundingBox();
+  const ninth = await grid
+    .getByRole("button", { name: "Strong red", exact: true })
+    .boundingBox();
+  expect(first!.y).toBe(eighth!.y);
+  expect(ninth!.y).toBeGreaterThan(first!.y);
+  expect(eighth!.x + eighth!.width).toBeLessThanOrEqual(320);
+  await page.screenshot({
+    path: "test-results/colour-grid-phone.png",
+    fullPage: true,
+  });
+  await grid.getByRole("button", { name: "Deep blue", exact: true }).click();
+  await expect(header).toHaveCSS("background-color", "rgb(30, 58, 138)");
+  await expect(header).toHaveCSS("color", "rgb(255, 255, 255)");
+  await page.screenshot({
+    path: "test-results/coloured-list-phone.png",
+    fullPage: true,
+  });
+  await expect(
+    header.getByRole("button", {
+      name: "Add item to Colour list",
+      exact: true,
+    }),
+  ).toHaveCSS("color", "rgb(255, 255, 255)");
+  const tab = page
+    .locator(".tabs")
+    .getByRole("button", { name: /^Colour list/ });
+  await expect(tab).toHaveCSS("background-color", "rgb(30, 58, 138)");
+  await page
+    .getByRole("button", { name: "Colour for Colour list", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Pale yellow", exact: true }).click();
+  await expect(header).toHaveCSS("color", "rgb(0, 0, 0)");
+  await expect(tab.locator(".tab-count")).toHaveCSS("color", "rgb(0, 0, 0)");
+  await push(page);
+  await page.reload();
+  await expect(header).toHaveCSS("background-color", "rgb(254, 240, 138)");
+  await page
+    .getByRole("button", { name: "Colour for Colour list", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Remove colour", exact: true })
+    .click();
+  await expect(header).not.toHaveClass(/accented/);
+  await push(page);
+  expect(
+    (await workspace(page)).lists.find((list) => list.id === "colour-list")
+      ?.color,
+  ).toBeNull();
+});
+
+test("project colour survives metadata edits and styles the matching tab", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "projects.create",
+      id: "colour-project",
+      data: { title: "Colour project", code: "tone" },
+    },
+  ]);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto("/projects/colour-project");
+  await page
+    .getByRole("button", { name: "Colour for Colour project", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Soft pink", exact: true }).click();
+  await expect(page.locator(".project-header")).toHaveCSS(
+    "background-color",
+    "rgb(244, 114, 182)",
+  );
+  await expect(
+    page
+      .locator(".project-header")
+      .getByRole("button", { name: "Edit project", exact: true }),
+  ).toHaveCSS("color", "rgb(0, 0, 0)");
+  await expect(
+    page.locator(".tabs").getByRole("button", { name: /tone.*Colour project/ }),
+  ).toHaveCSS("background-color", "rgb(244, 114, 182)");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  await page.screenshot({
+    path: "test-results/coloured-project-phone.png",
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "Edit project", exact: true }).click();
+  await page.getByLabel("Goal", { exact: true }).fill("Colour survives edits");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await push(page);
+  await page.reload();
+  await expect(page.locator(".project-header")).toHaveCSS(
+    "background-color",
+    "rgb(244, 114, 182)",
+  );
+  expect(
+    (await workspace(page)).projects.find(
+      (project) => project.id === "colour-project",
+    )?.color,
+  ).toBe("#f472b6");
 });

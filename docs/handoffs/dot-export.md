@@ -2,6 +2,8 @@
 
 Milestone 2, 3 December 2026 (Australia/Sydney). Built on merged mobile app `06a6b0b` (PR #2).
 
+See the [live MCP handoff](live-mcp.md) for the app-hosted connector and rollout checks.
+
 ## Reusable instruction for Dot and other chats
 
 > When I say “send this to Controlfreak,” collect only the additions or edits I explicitly selected. Ask me to resolve ambiguous titles, dates, quantities, or destinations. Suggestions stay in this chat until I select them. If an authorized Controlfreak tool is available, first establish its destination and granted scopes, call it once with one bounded batch and a caller-generated repeatable request ID, and report only its actual receipt. On an uncertain response, retry the identical request ID and payload; never make a new request ID to resolve uncertainty. Edits require explicit IDs, expected revisions and owner approval; never treat a proposal as a committed edit. Do not assume a tool exists or that an installed plugin grants writes.
@@ -31,7 +33,7 @@ Changing or closing an uncommitted review does not apply it. Following an uncert
 
 ## HTTP contract
 
-All routes use the same signed owner Access identity as the mobile app. Agent bearer credentials do not authenticate these browser routes. POSTs require same-origin JSON and have a streaming 16 KiB body limit, including the envelope; allow space for that envelope when exporting.
+All routes use the authenticated owner identity selected for the deployment: an owner passkey session for the current preview, or signed Access identity in legacy Access mode. Agent bearer credentials do not authenticate these browser routes. POSTs require same-origin JSON and have a streaming 16 KiB body limit, including the envelope; allow space for that envelope when exporting.
 
 - `POST /api/v1/import-previews`: `{ "destinationId": "LIST_ID", "batch": { "version": 1, "operations": [...] } }`. Returns `previewId`, `expiresAt` (Unix milliseconds), selected destination metadata and validated operations. Preview IDs are random, owner-bound and backed by an immutable canonical payload with server-generated item IDs. No client-supplied item IDs or apply-time modifications. Selection and review show the parent/project path and stable list ID to distinguish same-named destinations.
 - `POST /api/v1/import-previews/PREVIEW_ID/apply`: `{}`. The preview provides the stable request key (`import:PREVIEW_ID`) and full actions. Retries return the original `BatchReceipt` even after expiry if the batch already committed. An unused expired preview returns `410 PREVIEW_EXPIRED`; review again. Archived/missing destinations are checked again at commit. Atomic D1 workspace CAS guards concurrent writes. The reviewed destination kind is checked in that commit snapshot, and append positions are assigned at commit. An `import_commits` row links preview, owner and receipt in the same transaction. Replay verifies the canonical fingerprint and that provenance.
@@ -48,4 +50,4 @@ The action service now tests least-privilege add scopes (`tasks:add`, `shopping:
 
 Before enabling direct writes: complete [Milestone 0's signed-in probe](https://github.com/jonbali99dev/controlfreak/blob/codex/milestone-0-dot-compatibility/docs/handoffs/dot-compatibility.md) from the intended Work/Dot chat, record independent host state and cleanup, then implement/test the conditional OAuth adapter, scoped list reads capped at 25, connection revocation on the next request, 10 write attempts/minute and owner-approved edit proposals. Prove new chat, existing Dot, phone and scheduling independently. Keep paste import available throughout. Do not buy a plan or publish a public plugin to bypass eligibility.
 
-Internal limitation to address before enabling an MCP adapter: malformed narrow-actor inputs currently may throw a TypeError before schema validation. No current HTTP route accepts narrow actors; browser and import routes validate owner input. A future adapter must provide stable validation errors at this boundary.
+The scoped action service validates malformed batches before inspecting their operations and assigns append position itself. See the [chat integration contract](chat-integration.md) for the allowed operations and the remaining signed-in connector work.

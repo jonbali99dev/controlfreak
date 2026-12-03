@@ -1,10 +1,15 @@
 import { bindings, defineConfig } from "cf/config";
 
-// No deployment hostname is enabled until its owner-only Access policy exists.
+const isProduction = process.env.CONTROLFREAK_DEPLOY_TARGET === "production";
+const workerName = isProduction ? "controlfreak" : "controlfreak-preview";
+const oauthKvId = process.env.CONTROLFREAK_OAUTH_KV_ID;
+
+// Default hostnames stay disabled until owner-only authentication is configured.
 export default defineConfig({
   worker: {
-    name: "controlfreak-preview",
+    name: workerName,
     entrypoint: "./src/worker/index.ts",
+    compatibilityFlags: ["nodejs_compat"],
     compatibilityDate: "2026-07-30",
     assets: {
       notFoundHandling: "single-page-application",
@@ -12,7 +17,7 @@ export default defineConfig({
     },
     env: {
       DB: bindings.d1({
-        name: "controlfreak-preview",
+        name: workerName,
         id:
           process.env.CONTROLFREAK_D1_ID ||
           "11111111-1111-4111-8111-111111111111",
@@ -21,6 +26,12 @@ export default defineConfig({
       ACCESS_TEAM_DOMAIN: bindings.secret(),
       ACCESS_AUD: bindings.secret(),
       OWNER_EMAIL: bindings.secret(),
+      AUTH_MODE: bindings.secret(),
+      APP_ORIGIN: bindings.secret(),
+      PASSKEY_RP_ID: bindings.secret(),
+      MCP_ENABLED: bindings.secret(),
+      MCP_REDIRECT_URI: bindings.secret(),
+      ...(oauthKvId ? { OAUTH_KV: bindings.kv({ id: oauthKvId }) } : {}),
     },
     workersDev: false,
     previewUrls: false,

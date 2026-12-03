@@ -57,8 +57,24 @@ export function listIsVisible(state: Workspace, listId: string): boolean {
     return false;
   return !list.parentId || listIsVisible(state, list.parentId);
 }
+export function itemIsVisible(state: Workspace, itemId: string): boolean {
+  const visited = new Set<string>();
+  let item = state.items.find((x) => x.id === itemId);
+  while (item) {
+    if (
+      visited.has(item.id) ||
+      item.archivedAt ||
+      !listIsVisible(state, item.listId)
+    )
+      return false;
+    visited.add(item.id);
+    if (!item.parentId) return true;
+    item = state.items.find((x) => x.id === item!.parentId);
+  }
+  return false;
+}
 export const visibleItems = (state: Workspace) =>
-  state.items.filter((x) => !x.archivedAt && listIsVisible(state, x.listId));
+  state.items.filter((x) => itemIsVisible(state, x.id));
 
 // Include ancestry and stable ID so identically named lists remain distinguishable.
 export function listDestinationLabel(

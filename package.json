@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "cf dev --host 0.0.0.0 --port 3000",
-    "build": "cf build",
-    "preview": "cf dev --host 0.0.0.0 --port 3000",
+    "dev": "node scripts/prepare-auth-assets.mjs && cf dev --host 0.0.0.0 --port 3000",
+    "build": "node scripts/prepare-auth-assets.mjs && cf build",
+    "preview": "node scripts/prepare-auth-assets.mjs && cf dev --host 0.0.0.0 --port 3000",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
@@ -16,8 +16,12 @@
     "types": "cf workers types --include-runtime false"
   },
   "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.4.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@radix-ui/react-dialog": "^1.3.1",
     "@radix-ui/react-slot": "^1.2.4",
+    "@simplewebauthn/browser": "14.0.0",
+    "@simplewebauthn/server": "14.1.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "jose": "^6.1.0",

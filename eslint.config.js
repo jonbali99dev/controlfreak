@@ -9,6 +9,7 @@ export default ts.config(
       "node_modules/**",
       "worker-configuration.d.ts",
       "test-results/**",
+      "public/auth/webauthn.js",
     ],
   },
   js.configs.recommended,
