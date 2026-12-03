@@ -2,7 +2,13 @@
 
 Recorded 3 December 2026 (Australia/Sydney). Base: `7b5ae47` on `main`. Scope: Milestone 0 from the [product brief](../product-brief.md) and [development plan](../superpowers/plans/2026-12-03-controlfreak.md).
 
-## Result
+## OAuth probe update
+
+On 3 December 2026 at 9:46 pm Sydney time, Jon reported that his signed-in ChatGPT session called `synthetic_read` for `cf-m0-work` and returned `present: false`. A separate authenticated tool call from the Codex chat independently returned that same structured result. The callable plugin exposed the read tool under this grant. The signed-in ChatGPT read is confirmed. The separate write grant, marker write/readback/cleanup, and access from an existing Dot chat, phone, or schedule are pending.
+
+The deployed [OAuth probe](../../experiments/oauth-probe/README.md) uses isolated synthetic markers and a separate grant store. No live Controlfreak list data was read or changed.
+
+## Original bearer probe result
 
 **Signed-in Work/Dot write: pending; no authenticated remote write was performed.** The available session is Codex in the desktop app using a managed Cloud computer, not the existing Dot session. Jon chose to run the signed-in probe from this handoff. This is an access limitation of this test session, not evidence that Jon's plan rejects writes.
 

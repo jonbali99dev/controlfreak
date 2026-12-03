@@ -1,5 +1,7 @@
 # Disposable Dot probe
 
+If ChatGPT offers OAuth, use the [Cloudflare OAuth probe](../oauth-probe/README.md) for that connection setup.
+
 Milestone 0 only. Node 22+; no packages, model calls, production bindings, or real list data. This is a minimal stateless JSON-response HTTP MCP fixture, not the production MCP/OAuth adapter. It exposes exactly one tool, `synthetic_write`, with `run_id` and `present`. A fixed bearer credential grants only `probe:write` to this single marker and expires 30 minutes after process start. This does not prove production OAuth compatibility.
 
 Run checks from the repository root:
