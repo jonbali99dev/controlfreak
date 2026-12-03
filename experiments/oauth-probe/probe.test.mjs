@@ -60,7 +60,9 @@ async function authorize({ write, tryWrongCode = false }) {
     code_challenge: challenge, code_challenge_method: 'S256', resource,
     scope: 'probe:read probe:write', state: 'fixture-state' });
   const path = '/authorize?' + query;
-  assert.equal((await request(path)).status, 200);
+  const consentPage = await request(path);
+  assert.equal(consentPage.status, 200);
+  assert.equal(consentPage.headers.get('referrer-policy'), 'same-origin');
   const fields = { owner_code: ownerCode, access: write ? 'read-write' : 'read' };
   const rejected = await request(path, postForm(fields, 'https://other.example.test'));
   assert.equal(rejected.status, 403);

@@ -59,7 +59,8 @@ async function authorize(request, env) {
     return reply(page, 200, {
       'content-type': 'text/html; charset=utf-8',
       'content-security-policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
-      'referrer-policy': 'no-referrer',
+      // Chromium sends an opaque POST Origin with no-referrer on the form page.
+      'referrer-policy': 'same-origin',
     });
   }
   if (!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) {
