@@ -5,7 +5,7 @@ const origin = "http://localhost:3001";
 const resource = origin + "/mcp";
 const callback = "https://client.example.test/callback";
 
-test("owner approves specific MCP lists, then revocation stops both tools and token refresh", async ({
+test("owner grants, upgrades and revokes workspace tool permissions", async ({
   context,
   page,
   request,
@@ -45,7 +45,7 @@ test("owner approves specific MCP lists, then revocation stops both tools and to
   const client = await register();
   expect(client.status()).toBe(201);
   const { client_id: clientId } = await client.json();
-  const authorize = (id: string) => {
+  const authorize = (id: string, scope = "lists:read lists:append") => {
     const verifier = randomBytes(32).toString("base64url");
     const params = new URLSearchParams({
       client_id: id,
@@ -54,7 +54,7 @@ test("owner approves specific MCP lists, then revocation stops both tools and to
       resource,
       code_challenge: createHash("sha256").update(verifier).digest("base64url"),
       code_challenge_method: "S256",
-      scope: "lists:read lists:append",
+      scope,
       state: "fixture",
     });
     return { url: origin + "/oauth/authorize?" + params, verifier };
@@ -252,4 +252,236 @@ test("owner approves specific MCP lists, then revocation stops both tools and to
       (tool: { name: string }) => tool.name,
     ),
   ).toEqual(["list_targets", "list_items"]);
+  const workspaceClient = await register();
+  expect(workspaceClient.status()).toBe(201);
+  const { client_id: workspaceClientId } = await workspaceClient.json();
+  const workspaceFlow = authorize(
+    workspaceClientId,
+    "lists:read lists:append workspace:manage",
+  );
+  await page.goto(workspaceFlow.url);
+  await page
+    .getByRole("button", { name: "Allow full workspace access" })
+    .click();
+  await expect(page.getByText("Callback reached")).toBeVisible();
+  const workspaceToken = await request.post(origin + "/oauth/token", {
+    form: {
+      client_id: workspaceClientId,
+      grant_type: "authorization_code",
+      redirect_uri: callback,
+      code: new URL(page.url()).searchParams.get("code")!,
+      code_verifier: workspaceFlow.verifier,
+      resource,
+    },
+  });
+  expect(workspaceToken.status(), await workspaceToken.text()).toBe(200);
+  const tokenData = await workspaceToken.json();
+  expect(tokenData.scope.split(" ")).toContain("workspace:manage");
+  const invoke = async (
+    name: string,
+    args: object,
+    token = tokenData.access_token,
+  ) =>
+    (
+      await (
+        await request.post(resource, {
+          headers: {
+            Authorization: "Bearer " + token,
+            Accept: "application/json, text/event-stream",
+          },
+          data: {
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: { name, arguments: args },
+          },
+        })
+      ).json()
+    ).result;
+
+  const workspaceTools = await request.post(resource, {
+    headers: {
+      Authorization: "Bearer " + tokenData.access_token,
+      Accept: "application/json, text/event-stream",
+    },
+    data: { jsonrpc: "2.0", id: 1, method: "tools/list" },
+  });
+  expect(workspaceTools.status()).toBe(200);
+  expect((await workspaceTools.json()).result.tools).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        name: "workspace_read",
+        annotations: expect.objectContaining({ readOnlyHint: true }),
+      }),
+      expect.objectContaining({
+        name: "workspace_apply",
+        annotations: expect.objectContaining({ readOnlyHint: false }),
+      }),
+    ]),
+  );
+
+  const project = {
+    title: "Connector project",
+    code: "demo",
+    color: null,
+    goal: "Goal",
+    stack: "Cloudflare",
+    repo: "https://github.com/example/demo",
+    deployment: "https://demo.example.test",
+    handoff: "https://handbook.example.test",
+    activity: true,
+    position: 3,
+  };
+  const create = {
+    requestId: "project-fixture",
+    batch: {
+      version: 1,
+      operations: [
+        { op: "projects.create", id: "project-fixture", data: project },
+        {
+          op: "lists.create",
+          id: "project-tasks",
+          data: { title: "Tasks", kind: "todo", projectId: "project-fixture" },
+        },
+        {
+          op: "lists.create",
+          id: "project-sublist",
+          data: {
+            title: "Sublist",
+            kind: "todo",
+            projectId: "project-fixture",
+            parentId: "project-tasks",
+          },
+        },
+        {
+          op: "items.create",
+          id: "project-task",
+          data: { title: "Task", listId: "project-sublist", urgent: true },
+        },
+        {
+          op: "items.create",
+          id: "project-subtask",
+          data: {
+            title: "Subtask",
+            listId: "project-sublist",
+            parentId: "project-task",
+          },
+        },
+        {
+          op: "chats.create",
+          id: "project-chat",
+          data: {
+            title: "Chat",
+            url: "https://chatgpt.com/c/fixture",
+            projectId: "project-fixture",
+            confirmed: true,
+          },
+        },
+        {
+          op: "lists.create",
+          id: "spaghetti",
+          data: { title: "Spaghetti", kind: "shopping" },
+        },
+        {
+          op: "items.create",
+          id: "pasta",
+          data: { title: "Pasta", listId: "spaghetti", quantity: "500 g" },
+        },
+      ],
+    },
+  };
+  expect(
+    (await invoke("workspace_apply", create, readGrant.access_token)).isError,
+  ).toBe(true);
+  const saved = (await invoke("workspace_apply", create)).structuredContent;
+  expect(saved.appliedCount).toBe(8);
+  expect((await invoke("workspace_apply", create)).structuredContent).toEqual(
+    saved,
+  );
+  const update = {
+    requestId: "project-update",
+    batch: {
+      version: 1,
+      operations: [
+        {
+          op: "projects.update",
+          id: "project-fixture",
+          expectedRevision: 1,
+          data: { goal: "Updated" },
+        },
+        { op: "items.archive", id: "pasta", expectedRevision: 1 },
+      ],
+    },
+  };
+  expect(
+    (await invoke("workspace_apply", update)).structuredContent.appliedCount,
+  ).toBe(2);
+  expect(
+    (await invoke("workspace_apply", { ...update, requestId: "stale" }))
+      .isError,
+  ).toBe(true);
+  expect(
+    (
+      await invoke("workspace_read", {
+        entity: "projects",
+        id: "project-fixture",
+      })
+    ).structuredContent.records,
+  ).toEqual([
+    {
+      ...project,
+      id: "project-fixture",
+      goal: "Updated",
+      revision: 2,
+      archivedAt: null,
+    },
+  ]);
+  expect(
+    (
+      await invoke("workspace_read", {
+        entity: "lists",
+        projectId: "project-fixture",
+      })
+    ).structuredContent.records,
+  ).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: "project-sublist",
+        parentId: "project-tasks",
+      }),
+    ]),
+  );
+  expect(
+    (
+      await invoke("workspace_read", {
+        entity: "items",
+        listId: "project-sublist",
+      })
+    ).structuredContent.records,
+  ).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: "project-subtask",
+        parentId: "project-task",
+      }),
+    ]),
+  );
+  expect(
+    (
+      await invoke("workspace_read", {
+        entity: "chats",
+        projectId: "project-fixture",
+      })
+    ).structuredContent.records,
+  ).toEqual([expect.objectContaining({ id: "project-chat", confirmed: true })]);
+  expect(
+    (await invoke("workspace_read", { entity: "items", listId: "spaghetti" }))
+      .structuredContent.records,
+  ).toEqual([
+    expect.objectContaining({
+      id: "pasta",
+      quantity: "500 g",
+      archivedAt: expect.any(String),
+    }),
+  ]);
 });

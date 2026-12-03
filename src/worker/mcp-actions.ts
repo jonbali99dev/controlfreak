@@ -1,14 +1,20 @@
 import { z } from "zod";
-import { ActionError, type Actor } from "../domain/contracts";
+import { ActionError, type ActionBatch, type Actor } from "../domain/contracts";
+import { batchSchema } from "../domain/lists";
 import { itemIsVisible, listIsVisible } from "../domain/selectors";
 import { isActiveConnection } from "./mcp-grants";
 import { applyBatch, readWorkspace } from "./service";
 
-export const mcpScopes = ["lists:read", "lists:append"] as const;
+export const mcpScopes = [
+  "lists:read",
+  "lists:append",
+  "workspace:manage",
+] as const;
 export const listIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
+const requestIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
 export const appendSchema = z.strictObject({
   listId: listIdSchema,
-  requestId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+  requestId: requestIdSchema,
   items: z
     .array(
       z.strictObject({
@@ -21,11 +27,16 @@ export const appendSchema = z.strictObject({
     .max(25),
 });
 
-export const grantSchema = z.strictObject({
-  id: listIdSchema,
-  listIds: z.array(listIdSchema).min(1).max(25),
-  scopes: z.array(z.enum(mcpScopes)).min(1).max(mcpScopes.length),
-});
+export const grantSchema = z
+  .strictObject({
+    id: listIdSchema,
+    listIds: z.array(listIdSchema).max(25),
+    scopes: z.array(z.enum(mcpScopes)).min(1).max(mcpScopes.length),
+  })
+  .refine(
+    (grant) =>
+      grant.listIds.length > 0 || grant.scopes.includes("workspace:manage"),
+  );
 export type ConnectionGrant = z.infer<typeof grantSchema>;
 
 async function requireScope(
@@ -36,10 +47,16 @@ async function requireScope(
 ) {
   if (
     !grant.scopes.includes(scope) ||
-    (listId !== undefined && !grant.listIds.includes(listId)) ||
+    (listId !== undefined && !canAccessList(grant, listId)) ||
     !(await isActiveConnection(db, grant.id))
   )
     throw new ActionError("FORBIDDEN");
+}
+
+function canAccessList(grant: ConnectionGrant, listId: string) {
+  return (
+    grant.scopes.includes("workspace:manage") || grant.listIds.includes(listId)
+  );
 }
 
 export async function listTargets(db: D1Database, grant: ConnectionGrant) {
@@ -47,8 +64,7 @@ export async function listTargets(db: D1Database, grant: ConnectionGrant) {
   const state = await readWorkspace(db);
   return state.lists
     .filter(
-      (list) =>
-        grant.listIds.includes(list.id) && listIsVisible(state, list.id),
+      (list) => canAccessList(grant, list.id) && listIsVisible(state, list.id),
     )
     .map((list) => ({
       id: list.id,
@@ -144,4 +160,64 @@ export async function appendItems(
     { kind: "mcp", connectionId: grant.id },
   );
   return { batchId: receipt.batchId, appliedCount: receipt.appliedCount };
+}
+
+export const workspaceReadSchema = z.strictObject({
+  entity: z.enum(["projects", "lists", "items", "chats"]),
+  id: listIdSchema.optional().describe("Read a specific record by ID"),
+  projectId: listIdSchema
+    .optional()
+    .describe("Filter attached lists or chats by project ID"),
+  listId: listIdSchema.optional().describe("Filter items by list ID"),
+  offset: z.number().int().min(0).default(0),
+});
+
+export async function readWorkspaceRecords(
+  db: D1Database,
+  grant: ConnectionGrant,
+  {
+    entity,
+    id,
+    projectId,
+    listId,
+    offset,
+  }: z.infer<typeof workspaceReadSchema>,
+) {
+  await requireScope(db, grant, "workspace:manage");
+  const state = await readWorkspace(db);
+  const records = state[entity].filter(
+    (record) =>
+      (id === undefined || record.id === id) &&
+      (projectId === undefined ||
+        ("projectId" in record && record.projectId === projectId)) &&
+      (listId === undefined ||
+        ("listId" in record && record.listId === listId)),
+  );
+  const pageSize = 10;
+  return {
+    version: 1,
+    workspaceRevision: state.revision,
+    records: records.slice(offset, offset + pageSize),
+    nextOffset: offset + pageSize < records.length ? offset + pageSize : null,
+  };
+}
+
+export const workspaceApplySchema = z.strictObject({
+  requestId: requestIdSchema,
+  batch: batchSchema,
+});
+
+export async function applyWorkspaceBatch(
+  db: D1Database,
+  grant: ConnectionGrant,
+  { requestId, batch }: z.infer<typeof workspaceApplySchema>,
+) {
+  await requireScope(db, grant, "workspace:manage");
+  await consumeWriteAttempt(db, grant.id);
+  const actor: Actor = { id: "mcp:" + grant.id, scopes: ["workspace:write"] };
+  const receipt = await applyBatch(db, actor, batch as ActionBatch, requestId, {
+    kind: "mcp",
+    connectionId: grant.id,
+  });
+  return { ...receipt };
 }
