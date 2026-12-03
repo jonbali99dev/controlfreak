@@ -35,3 +35,13 @@ Before publication, incorporated merged import work from `origin/main` (`5dbf86b
 This integration inherits the existing WebAuthn dependencies, auth schema and import audit improvements; it adds no additional remote migration. Existing hosted D1, credentials, sessions, passkey origin/RP settings and private-asset routing are preserved. Import auditing stores touched records rather than full-workspace snapshots. The prior sections describe the initial interface implementation; this integration supersedes their Access-only deployment and unconnected-import notes.
 
 Combined verification before release: `npm run check` passed (lint, TypeScript, 49 Worker/unit tests, production build); `npm run test:e2e` passed all 27 tests, including native virtual-authenticator passkey enrollment, confirmed logout/login, recovery and import. Preview publication uses the existing deployment packager and dedicated D1; no schema, seed or credential changes are needed.
+
+## Published preview
+
+Published interface code from `d377809` to the existing preview at https://controlfreak-preview.jonbali99dev.workers.dev/. Cloudflare version `e7c803bb-e53e-48d1-aed3-fa36db3ae090`, deployment `bfd3d73d-4259-4867-8015-d07fd2c67fff`. Previous version `8160ec99-8df1-4b98-b3f8-9e75b497c9f3` remains the rollback target. [PR #5](https://github.com/jonbali99dev/controlfreak/pull/5) targets the existing passkey branch and is ready for review; no merge to main was performed.
+
+Final sign-out review found dismissal could allow edits during pending logout; guarded Close/Escape/outside click and disabled Cancel while busy. The reproducing delayed-response browser regression failed before the fix and passed afterward. Reran `npm run check` (49 tests plus lint/types/build) and all 3 passkey E2E flows after the fix.
+
+Deployment readback confirms the original D1 binding and passkey settings, `raw_run_worker_first=true`, `serve_directly=false`, the selected hostname enabled and preview aliases disabled. No migration, data write, credential provisioning or session reset was performed by the release.
+
+[Live signed-out checks](interface-live-verification.json): 16 passed, 0 failed. Private API, index, manifests and new app JS/CSS remain 401; page navigation redirects to sign-in; only auth resources are public; signed-out writes are denied and cross-origin logout is 403. Owner-authenticated hosted use and actual iPhone rendering remain the owner's acceptance checks.
