@@ -60,7 +60,31 @@ test("native passkey enrollment, replay denial, logout/login, recovery and shopp
   await expect(
     page.getByRole("heading", { name: "Shopping", exact: true }),
   ).toBeVisible();
+  let releaseLogout!: () => void;
+  let logoutStarted!: () => void;
+  const pendingLogout = new Promise<void>((resolve) => {
+    releaseLogout = resolve;
+  });
+  const startedLogout = new Promise<void>((resolve) => {
+    logoutStarted = resolve;
+  });
+  await page.route("**/api/v1/auth/logout", async (route) => {
+    logoutStarted();
+    await pendingLogout;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "User menu" }).click();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Confirm sign out", exact: true })
+    .click();
+  await startedLogout;
+  await expect(
+    page.getByRole("button", { name: "Cancel", exact: true }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Sign out?" })).toBeVisible();
+  releaseLogout();
   await expect(
     page.getByRole("heading", { name: "Unlock Controlfreak" }),
   ).toBeVisible();

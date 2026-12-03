@@ -11,7 +11,6 @@ import {
   ArrowUp,
   ArrowUpRight,
   Archive,
-  Check,
   ChevronRight,
   Folder,
   LayoutList,
@@ -19,6 +18,10 @@ import {
   ShoppingBag,
   SlidersHorizontal,
   X,
+  UserRound,
+  Bell,
+  Upload,
+  Download,
 } from "lucide-react";
 import {
   type Workspace,
@@ -30,12 +33,17 @@ import {
 } from "../domain/contracts";
 import {
   emptyWorkspace,
-  groupDueDate,
   sydneyToday,
   dueCounts,
   listIsVisible,
   visibleItems,
 } from "../domain/selectors";
+import { DraftQueue } from "./lib/drafts";
+import { flushSync } from "react-dom";
+import { InlineTask } from "./components/InlineTask";
+import { ColourPicker, ColourTrigger } from "./components/ColourPicker";
+import { colourClass, colourStyle } from "./lib/colours";
+import { TaskTree } from "./components/TaskTree";
 import { Button } from "./components/ui/button";
 import { ImportDialog } from "./import/ImportDialog";
 import { Dialog } from "./components/ui/dialog";
@@ -47,27 +55,60 @@ type Editor = {
 const sort = <T extends BaseRecord>(rows: T[]) =>
   [...rows].sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
 const newId = () => crypto.randomUUID();
-const labels = { todo: "To Do", projects: "Projects", shopping: "Shopping" };
-function route(): "todo" | "projects" | "shopping" {
+const labels = {
+  home: "Today",
+  todo: "To Do",
+  projects: "Projects",
+  shopping: "Shopping",
+};
+function route(): "home" | "todo" | "projects" | "shopping" {
   return location.pathname.startsWith("/projects")
     ? "projects"
     : location.pathname.startsWith("/shopping")
       ? "shopping"
-      : "todo";
+      : location.pathname.startsWith("/todo")
+        ? "todo"
+        : "home";
 }
 export function App() {
-  const pending = useRef<{
-    signature: string;
-    key: string;
-    operations: Operation[];
+  const queue = useRef<DraftQueue | null>(null);
+  const pushing = useRef(false);
+  const activity = useRef(0);
+  const idleBlocked = useRef(false);
+  const [dirty, setDirty] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [controls, setControls] = useState(false);
+  const [colourTarget, setColourTarget] = useState<{
+    entity: "lists" | "projects";
+    id: string;
   } | null>(null);
+  const [textSize, setTextSize] = useState(() => {
+    try {
+      const saved = localStorage.getItem("cf-text-size");
+      return saved === "compact" || saved === "large" ? saved : "comfortable";
+    } catch {
+      return "comfortable";
+    }
+  });
+  useEffect(() => {
+    document.documentElement.dataset.textSize = textSize;
+  }, [textSize]);
+  const [inlineTask, setInlineTask] = useState<{
+    listId: string;
+    parentId: string | null;
+    title: string;
+  } | null>(null);
+  const inlineInput = useRef<HTMLInputElement>(null);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [autoPush, setAutoPush] = useState(
+    () => sessionStorage.getItem("cf-auto-push") !== "off",
+  );
   const loadSequence = useRef(0);
   const [today, setToday] = useState(() => sydneyToday());
   useEffect(() => {
     const timer = setInterval(() => setToday(sydneyToday()), 1000);
     return () => clearInterval(timer);
   }, []);
-  const [quickId, setQuickId] = useState(newId);
   const [view, setView] = useState(route);
   const [state, setState] = useState<Workspace>(emptyWorkspace);
   const [loaded, setLoaded] = useState(false);
@@ -97,6 +138,19 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const [archive, setArchive] = useState(false);
   const [filter, setFilter] = useState("all");
+  const persist = useCallback(() => {
+    const current = queue.current;
+    setDirty(Boolean(current?.dirty));
+    try {
+      if (current?.dirty)
+        sessionStorage.setItem("cf-draft-v1", current.serialize());
+      else sessionStorage.removeItem("cf-draft-v1");
+    } catch {
+      setError(
+        "Tab storage is unavailable. Keep this tab open until changes are pushed.",
+      );
+    }
+  }, [setError]);
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current;
     try {
@@ -114,9 +168,20 @@ export function App() {
       if (!response.ok) throw Error("Connection unavailable. Try again.");
       const data = (await response.json()) as Workspace;
       if (sequence !== loadSequence.current) return;
-      setState((current) =>
-        data.revision >= current.revision ? data : current,
-      );
+      if (!queue.current) {
+        try {
+          const stored = sessionStorage.getItem("cf-draft-v1");
+          queue.current = stored
+            ? DraftQueue.restore(stored)
+            : new DraftQueue(data);
+        } catch {
+          queue.current = new DraftQueue(data);
+        }
+      }
+      if (!queue.current.dirty && !pushing.current)
+        queue.current = new DraftQueue(data);
+      setState(queue.current.state);
+      setDirty(queue.current.dirty);
       setLoaded(true);
       setExpired(false);
       setError("");
@@ -124,11 +189,29 @@ export function App() {
       if (sequence === loadSequence.current)
         setError("Connection unavailable. Your unsaved draft is still here.");
     }
-  }, []);
+  }, [setError]);
   useEffect(() => {
+    try {
+      const stored = sessionStorage.getItem("cf-draft-v1");
+      if (stored) {
+        queue.current = DraftQueue.restore(stored);
+        setState(queue.current.state);
+        setDirty(queue.current.dirty);
+        setLoaded(true);
+      }
+    } catch {
+      setError(
+        "The saved tab draft could not be opened. Keep a copy of tab storage before resetting it.",
+      );
+    }
     void load();
     const refresh = () => {
-      if (document.visibilityState === "visible") void load();
+      if (
+        document.visibilityState === "visible" &&
+        !queue.current?.dirty &&
+        !pushing.current
+      )
+        void load();
     };
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
@@ -159,77 +242,125 @@ export function App() {
     };
   }, [view]);
   const navigate = (next: typeof view) => {
-    history.pushState({}, "", `/${next}`);
+    history.pushState({}, "", next === "home" ? "/" : `/${next}`);
     setView(next);
     setSelected("all");
     setArchive(false);
     setFilter("all");
   };
-  async function mutate(operations: Operation[]): Promise<boolean> {
-    if (busy || expired) return false;
+  const pushChanges = useCallback(async () => {
+    if (pushing.current || !queue.current?.dirty) return false;
+    pushing.current = true;
     setBusy(true);
     setError("");
     ++loadSequence.current;
-    // Position is presentation metadata; preserve the original body/key on retries
-    // even when a focus refresh has observed the committed creation.
-    const signature = JSON.stringify(
-      operations.map((op) =>
-        op.op.endsWith(".create") && "data" in op
-          ? { ...op, data: { ...op.data, position: undefined } }
-          : op,
-      ),
-    );
-    if (pending.current?.signature !== signature)
-      pending.current = {
-        signature,
-        key: newId(),
-        operations: structuredClone(operations),
-      };
     try {
-      const response = await fetch("/api/v1/batches", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Idempotency-Key": pending.current.key,
-        },
-        body: JSON.stringify({
-          version: 1,
-          operations: pending.current.operations,
-        }),
-        redirect: "manual",
-      });
-      if (
-        response.status === 401 ||
-        response.status === 403 ||
-        response.type === "opaqueredirect"
-      ) {
-        setExpired(true);
-        setError("Session expired. Your unsaved draft is still here.");
-        return false;
-      }
-      if (!response.ok) {
-        const failure = (await response.json()) as { code: string };
-        if (failure.code === "REVISION_CONFLICT") {
-          await load();
-          setError(
-            "This item changed elsewhere. Close this form and reopen it to use the latest version.",
+      while (queue.current.dirty) {
+        const batch = queue.current.next()!;
+        persist(); // Record the exact request before attempting it.
+        const response = await fetch("/api/v1/batches", {
+          method: "POST",
+          redirect: "manual",
+          headers: {
+            "Content-Type": "application/json",
+            "Idempotency-Key": batch.key,
+          },
+          body: JSON.stringify({ version: 1, operations: batch.operations }),
+        });
+        if (
+          response.status === 401 ||
+          response.status === 403 ||
+          response.type === "opaqueredirect"
+        ) {
+          setExpired(true);
+          throw Error(
+            "Session expired. Your changes are kept in this tab. Sign in again, then push.",
           );
-        } else
-          setError(
-            `Could not save: ${failure.code.replaceAll("_", " ").toLowerCase()}.`,
+        }
+        if (!response.ok) {
+          const failure = (await response.json()) as { code: string };
+          throw Error(
+            failure.code === "REVISION_CONFLICT"
+              ? "Changes conflict with an update elsewhere. Your draft is kept. Export it in Controls before discarding it to load the latest version."
+              : `Could not push: ${failure.code.replaceAll("_", " ").toLowerCase()}. Your changes are kept.`,
           );
-        return false;
+        }
+        queue.current.acknowledge();
+        persist();
       }
-      pending.current = null;
-      await load();
+      idleBlocked.current = false;
       return true;
-    } catch {
-      setError("Connection unavailable. Your unsaved draft is still here.");
+    } catch (failure) {
+      idleBlocked.current = true;
+      setError(
+        failure instanceof Error && !(failure instanceof TypeError)
+          ? failure.message
+          : "Connection unavailable. Your changes are kept. Try Push changes again.",
+      );
       return false;
     } finally {
+      pushing.current = false;
       setBusy(false);
+      if (!queue.current?.dirty) await load();
     }
-  }
+  }, [load, persist]);
+  useEffect(() => {
+    const active = () => {
+      activity.current = Date.now();
+    };
+    active();
+    const warn = (event: BeforeUnloadEvent) => {
+      if (queue.current?.dirty) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    };
+    window.addEventListener("pointerdown", active);
+    window.addEventListener("keydown", active);
+    window.addEventListener("input", active);
+    window.addEventListener("scroll", active, true);
+    window.addEventListener("beforeunload", warn);
+    const timer = setInterval(() => {
+      if (
+        autoPush &&
+        !idleBlocked.current &&
+        !editor &&
+        !importOpen &&
+        !colourTarget &&
+        Date.now() - activity.current >= 90000 &&
+        queue.current?.dirty
+      )
+        void pushChanges();
+    }, 5000);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("pointerdown", active);
+      window.removeEventListener("keydown", active);
+      window.removeEventListener("input", active);
+      window.removeEventListener("scroll", active, true);
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [autoPush, editor, importOpen, colourTarget, pushChanges]);
+  const mutate = useCallback(
+    async (operations: Operation[]): Promise<boolean> => {
+      if (!queue.current) return false;
+      try {
+        queue.current.stage(operations);
+        setState(queue.current.state);
+        ++loadSequence.current;
+        setError("");
+        activity.current = Date.now();
+        persist();
+        return true;
+      } catch (failure) {
+        setError(
+          `Could not edit: ${failure instanceof Error ? failure.message.replaceAll("_", " ").toLowerCase() : "invalid change"}.`,
+        );
+        return false;
+      }
+    },
+    [persist, setError],
+  );
   const change = (
     entity: Entity,
     record: BaseRecord,
@@ -306,6 +437,28 @@ export function App() {
   const counts = useMemo(() => dueCounts(state, today), [state, today]);
   const dueCount = (list?: List) =>
     list ? counts.byList.get(list.id) || 0 : counts.all;
+  const overviewItems = useMemo(() => {
+    const items = visibleItems(state);
+    const byId = new Map(items.map((item) => [item.id, item]));
+    const due = new Set(
+      items
+        .filter(
+          (item) =>
+            !item.completed &&
+            (item.urgent || (item.dueDate && item.dueDate <= today)),
+        )
+        .map((item) => item.id),
+    );
+    return items.filter((item) => {
+      if (item.completed) return false;
+      let current: Item | undefined = item;
+      while (current) {
+        if (due.has(current.id)) return true;
+        current = current.parentId ? byId.get(current.parentId) : undefined;
+      }
+      return false;
+    });
+  }, [state, today]);
   const destination = actualSelected || activeLists.find((x) => !x.parentId);
   async function addQuick(event: FormEvent) {
     event.preventDefault();
@@ -314,107 +467,198 @@ export function App() {
       setEditor({ entity: "lists", defaults: { kind } });
       return;
     }
-    const ok = await mutate([
-      {
+    const titles = quick
+      .split(",")
+      .map((title) => title.trim())
+      .filter(Boolean);
+    if (!titles.length) return;
+    const ok = await mutate(
+      titles.map((title, index) => ({
         op: "items.create",
-        id: quickId,
+        id: newId(),
         data: {
-          title: quick.trim(),
+          title,
           listId: destination.id,
-          position: state.items.length,
+          position: state.items.length + index,
         },
-      },
-    ]);
-    if (ok) {
-      setQuick("");
-      setQuickId(newId());
-    }
-  }
-  const itemRow = (item: Item, siblings: Item[] = currentItems) => {
-    const list = state.lists.find((x) => x.id === item.listId)!;
-    return (
-      <div
-        className={`item-row ${item.completed ? "is-complete" : ""}`}
-        key={item.id}
-      >
-        <label className="check-target">
-          <input
-            type="checkbox"
-            aria-label={`Complete ${item.title}`}
-            checked={item.completed}
-            disabled={busy || expired}
-            onChange={() => void completeItem(item)}
-          />
-          <span className="checkbox-face">
-            <Check size={15} />
-          </span>
-        </label>
-        <button
-          className="item-title"
-          onClick={() => setEditor({ entity: "items", record: item })}
-          aria-label={`Edit ${item.title}`}
-        >
-          <span>{item.title}</span>
-          <small>
-            {view === "shopping" ? item.quantity || "No quantity" : list.title}
-            {item.dueDate &&
-              ` · ${item.dueDate.slice(8)}.${item.dueDate.slice(5, 7)}`}
-          </small>
-        </button>
-        <div className="row-order">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`Move ${item.title} up`}
-            disabled={busy || expired || siblings[0]?.id === item.id}
-            onClick={() => void reorder("items", item, -1, siblings)}
-          >
-            <ArrowUp size={14} />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`Move ${item.title} down`}
-            disabled={busy || expired || siblings.at(-1)?.id === item.id}
-            onClick={() => void reorder("items", item, 1, siblings)}
-          >
-            <ArrowDown size={14} />
-          </Button>
-        </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={`Move ${item.title}`}
-          onClick={() => setEditor({ entity: "items", record: item })}
-        >
-          <ArrowUpRight size={17} />
-        </Button>
-      </div>
+      })),
     );
+    if (ok) setQuick("");
+  }
+  const addToList = (list: List, parentId: string | null = null) => {
+    flushSync(() => {
+      setInlineTask({ listId: list.id, parentId, title: "" });
+      setFilter("all");
+    });
+    inlineInput.current?.focus();
+    inlineInput.current?.scrollIntoView({ block: "nearest" });
   };
+  const inlineEntry = (listId?: string) =>
+    inlineTask && inlineTask.listId === listId ? (
+      <InlineTask
+        title={inlineTask.title}
+        inputRef={inlineInput}
+        parentTitle={
+          state.items.find((item) => item.id === inlineTask.parentId)?.title
+        }
+        onChange={(title) =>
+          setInlineTask((current) => (current ? { ...current, title } : null))
+        }
+        onCancel={() => setInlineTask(null)}
+        onSave={async (event) => {
+          event.preventDefault();
+          if (!inlineTask.title.trim()) return;
+          if (
+            await mutate([
+              {
+                op: "items.create",
+                id: newId(),
+                data: {
+                  title: inlineTask.title.trim(),
+                  listId: inlineTask.listId,
+                  parentId: inlineTask.parentId,
+                  position: state.items.length,
+                },
+              },
+            ])
+          ) {
+            setInlineTask((current) =>
+              current ? { ...current, title: "" } : null,
+            );
+            inlineInput.current?.focus();
+          }
+        }}
+      />
+    ) : null;
+  const taskTree = (items: Item[], listId?: string) => (
+    <>
+      {inlineEntry(
+        listId ??
+          (inlineTask &&
+          (items.some((item) => item.listId === inlineTask.listId) ||
+            (view === "projects" &&
+              activeLists.some(
+                (list) =>
+                  list.id === inlineTask.listId &&
+                  list.projectId === project?.id,
+              )))
+            ? inlineTask.listId
+            : undefined),
+      )}
+      <TaskTree
+        items={items}
+        lists={state.lists}
+        today={today}
+        onEdit={(item) => setEditor({ entity: "items", record: item })}
+        onComplete={(item) => void completeItem(item)}
+        onDrop={async (source, target, mode) => {
+          if (source.listId !== target.listId) {
+            setError(
+              "Drag within a list. Use the task card to move to another list.",
+            );
+            return;
+          }
+          const parentId = mode === "nest" ? target.id : target.parentId;
+          if (
+            parentId === source.id ||
+            (parentId && isDescendant(state.items, parentId, source.id))
+          ) {
+            setError("A task cannot be nested inside its own subtasks.");
+            return;
+          }
+          const siblings = sort(
+            state.items.filter(
+              (x) =>
+                x.listId === source.listId &&
+                x.parentId === parentId &&
+                x.id !== source.id &&
+                !x.archivedAt,
+            ),
+          );
+          const index =
+            mode === "nest"
+              ? siblings.length
+              : siblings.findIndex((x) => x.id === target.id) +
+                (mode === "after" ? 1 : 0);
+          siblings.splice(Math.max(0, index), 0, source);
+          await mutate(
+            siblings.map((item, position) => ({
+              op: "items.update",
+              id: item.id,
+              expectedRevision: item.revision,
+              data: {
+                position,
+                ...(item.id === source.id ? { parentId } : {}),
+              },
+            })),
+          );
+        }}
+      />
+    </>
+  );
   const selectedLists = actualSelected
     ? activeLists.filter((x) => x.parentId === actualSelected.id)
     : [];
+  const colourRecord = colourTarget
+    ? state[colourTarget.entity].find((row) => row.id === colourTarget.id)
+    : undefined;
   return (
-    <div className="shell">
+    <div className={`shell ${view === "home" ? "home-shell" : ""}`}>
       <header className="brand">
         <a
-          href="/todo"
+          href="/"
           onClick={(e) => {
             e.preventDefault();
-            navigate("todo");
+            navigate("home");
           }}
         >
-          <span className="brand-mark">
-            <span />
-            <span />
-            <span />
-          </span>
-          controlfreak<span className="brand-dot">.</span>
+          controlfreak
         </a>
-        <span className="private-tag">
-          <span /> PRIVATE SPACE
-        </span>
+        <div className="header-controls">
+          <Button
+            className={`push-changes ${dirty ? "dirty" : ""}`}
+            aria-label={busy ? "Pushing changes" : "Push changes"}
+            aria-busy={busy}
+            disabled={!dirty || busy || expired}
+            onClick={() => void pushChanges()}
+          >
+            <Upload size={16} />
+            {busy ? "Pushing" : "Push"}
+          </Button>
+          <div className="account">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="User menu"
+              aria-expanded={accountOpen}
+              onClick={() => setAccountOpen(!accountOpen)}
+            >
+              <UserRound size={21} />
+            </Button>
+            {accountOpen && (
+              <div className="account-menu">
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setControls(true);
+                    setAccountOpen(false);
+                  }}
+                >
+                  Controls
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setConfirmLogout(true);
+                    setAccountOpen(false);
+                  }}
+                >
+                  Sign out
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
       </header>
       {importOpen && (
         <ImportDialog
@@ -426,56 +670,19 @@ export function App() {
         />
       )}
       <main>
-        {passkeyMode && (
-          <Button
-            variant="outline"
-            onClick={async () => {
-              const r = await fetch("/api/v1/auth/logout", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: "{}",
-              });
-              if (r.ok)
-                location.assign(
-                  "/auth?returnTo=" + encodeURIComponent(location.pathname),
-                );
-              else setError("Could not sign out. Try again.");
-            }}
-          >
-            Sign out
-          </Button>
-        )}
         <div className="page-heading">
-          <div>
-            <p className="eyebrow">A LITTLE ORDER, EVERY DAY</p>
-            <h1>
-              {labels[view]}
-              <span className="heading-dot" aria-hidden="true">
-                .
-              </span>
-            </h1>
-          </div>
-          <span className="edition">
-            {new Intl.DateTimeFormat("en-AU", {
-              timeZone: "Australia/Sydney",
-              day: "2-digit",
-              month: "short",
-            })
-              .format(new Date())
-              .toUpperCase()}
-            <br />
-            SYDNEY
-          </span>
-        </div>
-        {loaded && (
-          <Button
-            variant="outline"
-            onClick={() => setImportOpen(true)}
-            disabled={busy || expired}
+          <h1>{labels[view]}</h1>
+          <button
+            className="notification-box"
+            onClick={() => {
+              navigate("home");
+            }}
+            aria-label={`${dueCount()} tasks due`}
           >
-            Import list
-          </Button>
-        )}
+            <Bell size={15} />
+            <span>{dueCount()} due</span>
+          </button>
+        </div>
         {error && !editor && (
           <div role="alert" className="error">
             {error}
@@ -491,36 +698,14 @@ export function App() {
         )}
         {!loaded ? (
           <div className="empty">
-            <p>
-              {error
-                ? "Sign in to load your private lists."
-                : "Opening your space…"}
-            </p>
+            <p>{error ? "Sign in to load your private lists." : "Loading…"}</p>
           </div>
         ) : (
           <>
-            <div className="section-toolbar">
-              <p>
-                {view === "todo"
-                  ? "Make room for what matters."
-                  : view === "shopping"
-                    ? "Less remembering. More getting."
-                    : "Keep the bigger picture close."}
-              </p>
-              <Button
-                variant="ghost"
-                aria-label={archive ? "Back to active" : "Archive"}
-                onClick={() => setArchive(!archive)}
-              >
-                {archive ? <X size={17} /> : <Archive size={17} />}
-                <span>{archive ? "Back to active" : "Archive"}</span>
-              </Button>
-            </div>
             {archive ? (
               <section className="archive">
                 <div className="section-label">
                   <h2>Archive</h2>
-                  <span>RESTORE ANYTIME</span>
                 </div>
                 {(["projects", "lists", "items", "chats"] as Entity[]).flatMap(
                   (entity) =>
@@ -534,7 +719,6 @@ export function App() {
                           </div>
                           <Button
                             variant="outline"
-                            disabled={busy || expired}
                             aria-label={`Restore ${row.title}`}
                             onClick={() =>
                               void archiveRecord(entity, row, true)
@@ -553,8 +737,8 @@ export function App() {
                 ].some((x) => x.archivedAt) && (
                   <div className="empty">
                     <Archive size={28} />
-                    <h3>Nothing tucked away.</h3>
-                    <p>Archived items will wait for you here.</p>
+                    <h3>Archive is empty.</h3>
+                    <p>Archived items appear here.</p>
                   </div>
                 )}
                 <p className="helper">
@@ -562,13 +746,46 @@ export function App() {
                   parent to bring them back.
                 </p>
               </section>
+            ) : view === "home" ? (
+              <section className="daily-overview">
+                <p className="overview-date">
+                  {new Intl.DateTimeFormat("en-AU", {
+                    timeZone: "Australia/Sydney",
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                  }).format(new Date())}
+                </p>
+                <div className="overview-summary">
+                  <strong>{dueCount()}</strong>
+                  <span>tasks due today or overdue</span>
+                </div>
+                <div className="overview-links">
+                  {(["todo", "projects", "shopping"] as const).map((next) => (
+                    <button key={next} onClick={() => navigate(next)}>
+                      {labels[next]}
+                      <ArrowUpRight size={18} />
+                    </button>
+                  ))}
+                </div>
+                <div className="section-label">
+                  <h2>Today & urgent</h2>
+                </div>
+                {taskTree(overviewItems)}
+                {!visibleItems(state).some(
+                  (item) =>
+                    !item.completed &&
+                    (item.urgent || (item.dueDate && item.dueDate <= today)),
+                ) && <p className="group-empty">No tasks due.</p>}
+              </section>
             ) : view === "projects" ? (
               <>
                 <div className="tabs" aria-label="Projects">
                   {activeProjects.map((p) => (
                     <button
                       key={p.id}
-                      className={p.id === project?.id ? "active" : ""}
+                      className={`${p.id === project?.id ? "active" : ""} ${colourClass(p.color)}`}
+                      style={colourStyle(p.color)}
                       onClick={() => {
                         setProjectId(p.id);
                         history.replaceState({}, "", `/projects/${p.id}`);
@@ -589,21 +806,33 @@ export function App() {
                 </div>
                 {project ? (
                   <section>
-                    <div className="project-header">
-                      <div>
-                        <p className="eyebrow">
-                          {project.code} / PROJECT NOTES
-                        </p>
+                    <div
+                      className={`project-header ${colourClass(project.color)}`}
+                      style={colourStyle(project.color)}
+                    >
+                      <div className="heading-title">
                         <h2>{project.title}</h2>
+                        <ColourTrigger
+                          title={project.title}
+                          value={project.color}
+                          onClick={() =>
+                            setColourTarget({
+                              entity: "projects",
+                              id: project.id,
+                            })
+                          }
+                        />
                       </div>
                       <Button
                         variant="outline"
+                        className="project-edit"
+                        aria-label="Edit project"
                         onClick={() =>
                           setEditor({ entity: "projects", record: project })
                         }
                       >
                         <SlidersHorizontal size={16} />
-                        Edit project
+                        <span>Edit project</span>
                       </Button>
                     </div>
                     <p className="project-goal">
@@ -643,7 +872,6 @@ export function App() {
                     <div className="project-tools">
                       <Button
                         variant="outline"
-                        disabled={busy || expired}
                         onClick={() =>
                           void change("projects", project, {
                             activity: !project.activity,
@@ -655,7 +883,6 @@ export function App() {
                       </Button>
                       <Button
                         variant="ghost"
-                        disabled={busy || expired}
                         aria-label="Move project left"
                         onClick={() =>
                           void reorder("projects", project, -1, activeProjects)
@@ -665,7 +892,6 @@ export function App() {
                       </Button>
                       <Button
                         variant="ghost"
-                        disabled={busy || expired}
                         aria-label="Move project right"
                         onClick={() =>
                           void reorder("projects", project, 1, activeProjects)
@@ -752,11 +978,36 @@ export function App() {
                       ))}
                     <div className="section-label">
                       <h3>Open tasks</h3>
-                      <span>
-                        {currentItems.filter((x) => !x.completed).length}
-                      </span>
+                      <div className="section-actions">
+                        <span>
+                          {currentItems.filter((x) => !x.completed).length}
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Add project task"
+                          onClick={() => {
+                            const list = activeLists.find(
+                              (entry) =>
+                                entry.projectId === project.id &&
+                                !entry.parentId,
+                            );
+                            if (list) addToList(list);
+                            else
+                              setEditor({
+                                entity: "lists",
+                                defaults: {
+                                  kind: "todo",
+                                  projectId: project.id,
+                                },
+                              });
+                          }}
+                        >
+                          <Plus size={18} />
+                        </Button>
+                      </div>
                     </div>
-                    {currentItems.map((item) => itemRow(item))}
+                    {taskTree(currentItems)}
                   </section>
                 ) : (
                   <div className="empty">
@@ -788,12 +1039,8 @@ export function App() {
                     .map((list) => (
                       <button
                         key={list.id}
-                        className={
-                          selected === list.id ||
-                          actualSelected?.parentId === list.id
-                            ? "active"
-                            : ""
-                        }
+                        className={`${selected === list.id || actualSelected?.parentId === list.id ? "active" : ""} ${colourClass(list.color)}`}
+                        style={colourStyle(list.color)}
                         onClick={() => setSelected(list.id)}
                       >
                         {list.title}
@@ -846,7 +1093,6 @@ export function App() {
                       <Button
                         variant="ghost"
                         aria-label="Move list left"
-                        disabled={busy || expired}
                         onClick={() =>
                           void reorder(
                             "lists",
@@ -863,7 +1109,6 @@ export function App() {
                       <Button
                         variant="ghost"
                         aria-label="Move list right"
-                        disabled={busy || expired}
                         onClick={() =>
                           void reorder(
                             "lists",
@@ -885,6 +1130,8 @@ export function App() {
                     {selectedLists.map((list) => (
                       <button
                         key={list.id}
+                        className={colourClass(list.color)}
+                        style={colourStyle(list.color)}
                         onClick={() => setSelected(list.id)}
                       >
                         ↳ {list.title}
@@ -904,23 +1151,19 @@ export function App() {
                     }
                     value={quick}
                     onChange={(e) => setQuick(e.target.value)}
-                    maxLength={200}
-                    disabled={busy || expired}
+                    maxLength={2000}
                   />
                   <Button
                     size="icon"
                     aria-label="Add item"
-                    disabled={busy || expired || !quick.trim()}
+                    disabled={!quick.trim()}
                   >
                     <ArrowUpRight size={20} />
                   </Button>
                 </form>
-                <div className="entry-caption">
-                  {destination
-                    ? `ADDING TO ${destination.title.toUpperCase()}`
-                    : "CREATE A LIST TO GET STARTED"}
-                  <span>ENTER ↵</span>
-                </div>
+                {destination && selected === "all" && (
+                  <p className="entry-caption">To {destination.title}</p>
+                )}
                 {view === "todo" && (
                   <div className="filter" aria-label="Task date filter">
                     {[
@@ -938,66 +1181,75 @@ export function App() {
                     ))}
                   </div>
                 )}
-                {currentItems.length === 0 ? (
+                {activeLists.length === 0 ? (
                   <div className="empty">
                     <LayoutList size={32} />
                     <h3>
-                      {activeLists.length
-                        ? "A little breathing room."
-                        : "Start with a list."}
+                      {activeLists.length ? "No tasks." : "Start with a list."}
                     </h3>
                     <p>
                       {activeLists.length
-                        ? "Add something above. One thing at a time."
+                        ? "Add an item above."
                         : "Create a list for home, work, or whatever is next."}
                     </p>
                   </div>
-                ) : view === "shopping" ? (
-                  <section>
-                    <div className="section-label">
-                      <h2>On the list</h2>
-                      <span>
-                        {currentItems.filter((x) => !x.completed).length} LEFT
-                      </span>
-                    </div>
-                    {currentItems.map((item) => itemRow(item))}
-                  </section>
                 ) : (
-                  ["Overdue", "Today", "Upcoming", "Unscheduled"]
+                  activeLists
                     .filter(
-                      (group) =>
-                        filter === "all" ||
-                        (filter === "undated"
-                          ? group === "Unscheduled"
-                          : group !== "Unscheduled"),
+                      (list) =>
+                        selected === "all" ||
+                        list.id === selected ||
+                        list.parentId === selected,
                     )
-                    .map((group) => {
+                    .map((list) => {
                       const items = currentItems.filter(
-                        (x) => groupDueDate(x.dueDate, today) === group,
+                        (item) =>
+                          item.listId === list.id &&
+                          (filter === "all" ||
+                            (filter === "timed"
+                              ? item.dueDate
+                              : !item.dueDate)),
                       );
                       return (
-                        <section key={group} className="task-section">
-                          <div className="section-label">
-                            <h2>
-                              <span
-                                className={`section-bullet ${group === "Overdue" ? "overdue" : ""}`}
+                        <section
+                          key={list.id}
+                          data-list-id={list.id}
+                          className="task-section"
+                        >
+                          <div
+                            className={`section-label ${colourClass(list.color)}`}
+                            style={colourStyle(list.color)}
+                          >
+                            <div className="heading-title">
+                              <h2>{list.title}</h2>
+                              <ColourTrigger
+                                title={list.title}
+                                value={list.color}
+                                onClick={() =>
+                                  setColourTarget({
+                                    entity: "lists",
+                                    id: list.id,
+                                  })
+                                }
                               />
-                              {group}
-                            </h2>
-                            <span>
-                              {String(
-                                items.filter((x) => !x.completed).length,
-                              ).padStart(2, "0")}
-                            </span>
+                            </div>
+                            <div className="section-actions">
+                              <span>
+                                {items.filter((item) => !item.completed).length}
+                              </span>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`Add item to ${list.title}`}
+                                onClick={() => addToList(list)}
+                              >
+                                <Plus size={18} />
+                              </Button>
+                            </div>
                           </div>
-                          {items.length ? (
-                            items.map((item) => itemRow(item, items))
-                          ) : (
-                            <p className="group-empty">
-                              {group === "Today"
-                                ? "Nothing due. Enjoy the space."
-                                : "All clear."}
-                            </p>
+                          {taskTree(items, list.id)}
+                          {!items.length && inlineTask?.listId !== list.id && (
+                            <p className="group-empty">No items.</p>
                           )}
                         </section>
                       );
@@ -1006,40 +1258,207 @@ export function App() {
               </>
             )}
             <footer className="page-footer">
-              <span>ONE THING AT A TIME.</span>
-              <span>CF / 01</span>
+              <Button
+                variant="ghost"
+                aria-label={archive ? "Back to active" : "Archive"}
+                onClick={() => setArchive(!archive)}
+              >
+                {archive ? <X size={16} /> : <Archive size={16} />}
+                {archive ? "Back to active" : "Archive"}
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={busy || expired}
+                onClick={async () => {
+                  if (queue.current?.dirty && !(await pushChanges())) return;
+                  setImportOpen(true);
+                }}
+                aria-label="Import list"
+              >
+                Import
+              </Button>
+              <Button variant="ghost" onClick={() => downloadWorkspace(state)}>
+                {" "}
+                <Download size={16} /> Backup
+              </Button>
             </footer>
           </>
         )}
       </main>
-      <nav className="bottom-nav" aria-label="Main navigation">
-        {(
-          [
-            ["todo", LayoutList],
-            ["projects", Folder],
-            ["shopping", ShoppingBag],
-          ] as const
-        ).map(([next, Icon]) => (
-          <a
-            href={`/${next}`}
-            key={next}
-            aria-current={view === next ? "page" : undefined}
-            onClick={(e) => {
-              e.preventDefault();
-              navigate(next);
-            }}
-          >
-            <Icon size={20} />
-            <span>{labels[next]}</span>
-            {next === "todo" && dueCount() > 0 && <b>{dueCount()}</b>}
-          </a>
-        ))}
-      </nav>
+      {view !== "home" && (
+        <nav className="bottom-nav" aria-label="Main navigation">
+          {(
+            [
+              ["todo", LayoutList],
+              ["projects", Folder],
+              ["shopping", ShoppingBag],
+            ] as const
+          ).map(([next, Icon]) => (
+            <a
+              href={`/${next}`}
+              key={next}
+              aria-current={view === next ? "page" : undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                navigate(next);
+              }}
+            >
+              <Icon size={20} />
+              <span>{labels[next]}</span>
+              {next === "todo" && dueCount() > 0 && <b>{dueCount()}</b>}
+            </a>
+          ))}
+        </nav>
+      )}
+      {colourTarget && colourRecord && (
+        <ColourPicker
+          title={colourRecord.title}
+          value={colourRecord.color}
+          onClose={() => setColourTarget(null)}
+          onSelect={(colour) => {
+            void change(colourTarget.entity, colourRecord, {
+              color: colour,
+            }).then((saved) => {
+              if (saved) setColourTarget(null);
+            });
+          }}
+        />
+      )}
+      {controls && (
+        <Dialog title="Controls" onClose={() => setControls(false)}>
+          <div className="editor-form">
+            <label>
+              Text size
+              <select
+                aria-label="Text size"
+                value={textSize}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setTextSize(value);
+                  try {
+                    localStorage.setItem("cf-text-size", value);
+                  } catch {
+                    /* Keep the current preference even if device storage is unavailable. */
+                  }
+                }}
+              >
+                <option value="compact">Compact</option>
+                <option value="comfortable">Comfortable</option>
+                <option value="large">Large</option>
+              </select>
+            </label>
+            <label className="confirm">
+              <input
+                type="checkbox"
+                checked={autoPush}
+                onChange={(e) => {
+                  setAutoPush(e.target.checked);
+                  sessionStorage.setItem(
+                    "cf-auto-push",
+                    e.target.checked ? "on" : "off",
+                  );
+                }}
+              />
+              Auto-push after 90 seconds idle
+            </label>
+            <p className="helper">
+              Edits appear immediately. Changes stay in this tab until pushed.
+              Idle saving runs while the app is open.
+            </p>
+            <Button variant="outline" onClick={() => downloadWorkspace(state)}>
+              Export workspace & draft
+            </Button>
+            {dirty && (
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "Discard all unpushed changes and load the saved workspace? Export a backup first if needed.",
+                    )
+                  ) {
+                    sessionStorage.removeItem("cf-draft-v1");
+                    queue.current = null;
+                    setDirty(false);
+                    idleBlocked.current = false;
+                    void load();
+                    setControls(false);
+                  }
+                }}
+              >
+                Discard local changes
+              </Button>
+            )}
+          </div>
+        </Dialog>
+      )}
+      {confirmLogout && (
+        <Dialog
+          title="Sign out?"
+          onClose={() => {
+            if (!busy) setConfirmLogout(false);
+          }}
+        >
+          <p className="helper">
+            {dirty
+              ? "Push your changes before signing out, or cancel to keep editing."
+              : "Confirm to sign out of Controlfreak."}
+          </p>
+          <div className="dialog-actions">
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => setConfirmLogout(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={busy}
+              onClick={async () => {
+                if (dirty && !(await pushChanges())) return;
+                setBusy(true);
+                try {
+                  const response = await fetch("/api/v1/auth/logout", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: "{}",
+                  });
+                  if (
+                    !response.ok &&
+                    !(response.status === 404 && !passkeyMode)
+                  )
+                    throw Error("Could not sign out. Try again.");
+                  sessionStorage.removeItem("cf-draft-v1");
+                  location.assign(
+                    response.ok
+                      ? "/auth?returnTo=" +
+                          encodeURIComponent(location.pathname)
+                      : "/cdn-cgi/access/logout",
+                  );
+                } catch {
+                  setConfirmLogout(false);
+                  setError(
+                    "Could not sign out. Check your connection and try again.",
+                  );
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {dirty ? "Push & sign out" : "Confirm sign out"}
+            </Button>
+          </div>
+        </Dialog>
+      )}
       {editor && (
         <EditorForm
+          key={
+            editor.record?.id ||
+            `${editor.entity}-${JSON.stringify(editor.defaults)}`
+          }
           editor={editor}
           state={state}
-          busy={busy}
           expired={expired}
           error={error}
           onClose={() => setEditor(null)}
@@ -1065,8 +1484,16 @@ export function App() {
                 history.replaceState({}, "", `/projects/${id}`);
               }
               setEditor(null);
+              return true;
             }
+            return false;
           }}
+          onAddSubtask={(item) =>
+            addToList(
+              state.lists.find((list) => list.id === item.listId)!,
+              item.id,
+            )
+          }
           onArchive={() =>
             editor.record && void archiveRecord(editor.entity, editor.record)
           }
@@ -1079,23 +1506,26 @@ export function App() {
 function EditorForm({
   editor,
   state,
-  busy,
   expired,
   error,
   onClose,
   onSave,
   onArchive,
   onRetry,
+  onAddSubtask,
 }: {
   editor: Editor;
   state: Workspace;
-  busy: boolean;
   expired: boolean;
   error: string;
   onClose: () => void;
-  onSave: (data: Record<string, unknown>, creationId: string) => Promise<void>;
+  onSave: (
+    data: Record<string, unknown>,
+    creationId: string,
+  ) => Promise<boolean>;
   onArchive: () => void;
   onRetry: () => void;
+  onAddSubtask: (item: Item) => void;
 }) {
   const [creationId] = useState(newId);
   const existing = editor.record as unknown as
@@ -1111,6 +1541,11 @@ function EditorForm({
       {label}
       <input
         type={type}
+        placeholder={
+          key === "title" && editor.entity === "items"
+            ? "Task title"
+            : undefined
+        }
         value={String(draft[key] ?? "")}
         maxLength={
           ["repo", "handoff", "deployment", "url"].includes(key)
@@ -1161,21 +1596,33 @@ function EditorForm({
       data.listId = draft.listId;
       data.dueDate = draft.dueDate || null;
       data.quantity = draft.quantity || "";
+      data.description = draft.description || "";
+      data.urgent = draft.urgent === true;
+      data.parentId = draft.parentId || null;
     }
     if (editor.entity === "chats") {
       data.projectId = draft.projectId;
       data.url = draft.url;
       data.confirmed = draft.confirmed === true;
     }
-    void onSave(data, creationId);
+    const addChild = (e.nativeEvent as SubmitEvent).submitter?.hasAttribute(
+      "data-add-subtask",
+    );
+    void onSave(data, creationId).then((saved) => {
+      if (saved && addChild && editor.record)
+        onAddSubtask({ ...editor.record, ...data } as Item);
+    });
   }
   return (
     <Dialog
-      title={`${editor.record ? "Edit" : "New"} ${editor.entity === "items" ? "item" : editor.entity === "chats" ? "chat link" : editor.entity === "lists" ? "list" : "project"}`}
+      hideTitle={editor.entity === "items"}
+      title={`${editor.record && editor.entity === "items" ? "Task details" : editor.record ? "Edit" : "New"} ${editor.entity === "items" ? "item" : editor.entity === "chats" ? "chat link" : editor.entity === "lists" ? "list" : "project"}`}
       onClose={onClose}
     >
       <form onSubmit={submit} className="editor-form">
-        {field("title", "Name")}
+        <div className={editor.entity === "items" ? "card-title" : ""}>
+          {field("title", "Name")}
+        </div>
         {editor.entity === "projects" && (
           <>
             {field("code", "Code")}
@@ -1247,7 +1694,13 @@ function EditorForm({
               Move to list
               <select
                 value={String(draft.listId || "")}
-                onChange={(e) => set("listId", e.target.value)}
+                disabled={state.items.some(
+                  (item) => item.parentId === editor.record?.id,
+                )}
+                onChange={(e) => {
+                  set("listId", e.target.value);
+                  set("parentId", null);
+                }}
                 required
               >
                 {state.lists
@@ -1262,9 +1715,75 @@ function EditorForm({
                   ))}
               </select>
             </label>
-            {itemKind === "todo"
-              ? field("dueDate", "Due date", "date")
-              : field("quantity", "Quantity")}
+            <label>
+              Description
+              <textarea
+                aria-label="Description"
+                value={String(draft.description || "")}
+                maxLength={2000}
+                rows={3}
+                onChange={(e) => set("description", e.target.value)}
+              />
+            </label>
+            <div className="card-settings">
+              {itemKind === "todo"
+                ? field("dueDate", "Due date", "date")
+                : field("quantity", "Quantity")}
+              <label className="confirm">
+                <input
+                  type="checkbox"
+                  checked={draft.urgent === true}
+                  onChange={(e) => set("urgent", e.target.checked)}
+                />
+                Urgent
+              </label>
+            </div>
+            <label>
+              Parent task
+              <select
+                value={String(draft.parentId || "")}
+                onChange={(e) => set("parentId", e.target.value || null)}
+              >
+                <option value="">None — top-level task</option>
+                {state.items
+                  .filter(
+                    (item) =>
+                      item.listId === draft.listId &&
+                      item.id !== editor.record?.id &&
+                      !item.archivedAt &&
+                      !isDescendant(state.items, item.id, editor.record?.id),
+                  )
+                  .map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.title}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            {editor.record && (
+              <div className="subtask-editor">
+                <div className="section-label">
+                  <h3>Subtasks</h3>
+                  <Button type="submit" variant="ghost" data-add-subtask>
+                    <Plus size={16} />
+                    Add subtask
+                  </Button>
+                </div>
+                {state.items
+                  .filter(
+                    (item) =>
+                      item.parentId === editor.record?.id && !item.archivedAt,
+                  )
+                  .map((item) => (
+                    <p key={item.id}>
+                      {item.completed ? "✓" : "○"} {item.title}
+                    </p>
+                  ))}
+                <p className="helper">
+                  Drag handles reorder tasks; drop in a row’s centre to nest.
+                </p>
+              </div>
+            )}
           </>
         )}
         {editor.entity === "chats" && (
@@ -1323,12 +1842,7 @@ function EditorForm({
         )}
         <div className="dialog-actions">
           {editor.record && (
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={onArchive}
-              disabled={busy || expired}
-            >
+            <Button type="button" variant="ghost" onClick={onArchive}>
               <Archive size={16} />
               Archive
             </Button>
@@ -1336,11 +1850,31 @@ function EditorForm({
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={busy || expired}>
-            {busy ? "Saving…" : "Save"}
-          </Button>
+          <Button type="submit">Save</Button>
         </div>
       </form>
     </Dialog>
   );
+}
+
+function isDescendant(items: Item[], id: string, ancestor?: string): boolean {
+  const seen = new Set<string>();
+  let current = items.find((item) => item.id === id);
+  while (current?.parentId && !seen.has(current.id)) {
+    if (current.parentId === ancestor) return true;
+    seen.add(current.id);
+    current = items.find((item) => item.id === current!.parentId);
+  }
+  return false;
+}
+function downloadWorkspace(state: Workspace) {
+  const blob = new Blob([JSON.stringify(state, null, 2)], {
+    type: "application/json",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `controlfreak-${sydneyToday()}.json`;
+  link.click();
+  URL.revokeObjectURL(url);
 }

@@ -1,0 +1,106 @@
+{
+  "checkedAt": "2026-12-03T09:55:10.272Z",
+  "base": "https://controlfreak-preview.jonbali99dev.workers.dev",
+  "checks": [
+    {
+      "path": "/api/v1/workspace",
+      "status": 401,
+      "expected": 401,
+      "pass": true
+    },
+    {
+      "path": "/index.html",
+      "status": 401,
+      "expected": 401,
+      "pass": true
+    },
+    {
+      "path": "/manifests/todo.webmanifest",
+      "status": 401,
+      "expected": 401,
+      "pass": true
+    },
+    {
+      "path": "/manifests/home.webmanifest",
+      "status": 401,
+      "expected": 401,
+      "pass": true
+    },
+    {
+      "path": "/assets/index-BghJbX5K.js",
+      "status": 401,
+      "expected": 401,
+      "pass": true
+    },
+    {
+      "path": "/assets/index-DuX5l0zo.css",
+      "status": 401,
+      "expected": 401,
+      "pass": true
+    },
+    {
+      "path": "/",
+      "status": 302,
+      "redirect": "https://controlfreak-preview.jonbali99dev.workers.dev/auth?returnTo=%2F",
+      "pass": true
+    },
+    {
+      "path": "/todo",
+      "status": 302,
+      "redirect": "https://controlfreak-preview.jonbali99dev.workers.dev/auth?returnTo=%2Ftodo",
+      "pass": true
+    },
+    {
+      "path": "/projects",
+      "status": 302,
+      "redirect": "https://controlfreak-preview.jonbali99dev.workers.dev/auth?returnTo=%2Fprojects",
+      "pass": true
+    },
+    {
+      "path": "/shopping",
+      "status": 302,
+      "redirect": "https://controlfreak-preview.jonbali99dev.workers.dev/auth?returnTo=%2Fshopping",
+      "pass": true
+    },
+    {
+      "path": "/auth",
+      "status": 200,
+      "pass": true
+    },
+    {
+      "path": "/auth/client.js",
+      "status": 200,
+      "pass": true
+    },
+    {
+      "path": "/auth/login.css",
+      "status": 200,
+      "pass": true
+    },
+    {
+      "path": "/auth/webauthn.js",
+      "status": 200,
+      "pass": true
+    },
+    {
+      "path": "/api/v1/batches",
+      "method": "POST",
+      "status": 401,
+      "pass": true
+    },
+    {
+      "path": "/api/v1/import-previews",
+      "method": "POST",
+      "status": 401,
+      "pass": true
+    },
+    {
+      "path": "/api/v1/auth/logout",
+      "method": "POST cross-origin",
+      "status": 403,
+      "pass": true
+    }
+  ],
+  "passed": 17,
+  "failed": 0
+}

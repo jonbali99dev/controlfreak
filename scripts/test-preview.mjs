@@ -57,7 +57,8 @@ const runtimeOptions = {
   },
   serviceBindings: {
     ASSETS: async (request) => {
-      const path = new URL(request.url).pathname;
+      const pathname = new URL(request.url).pathname;
+      const path = pathname === "/" ? "/index.html" : pathname;
       const file = resolve(
         ".cloudflare/output/v1/workers/default/assets",
         "." + path,

@@ -92,9 +92,6 @@ export default {
         return json({ code: "NOT_FOUND" }, 404);
       if (!["GET", "HEAD"].includes(request.method))
         return json({ code: "METHOD_NOT_ALLOWED" }, 405);
-      const target = url.pathname === "/" ? new URL("/todo", url) : url;
-      if (url.pathname === "/")
-        return Response.redirect(target.toString(), 302);
       const asset = await env.ASSETS.fetch(request);
       const response = new Response(asset.body, asset);
       for (const [name, value] of Object.entries(headers))
