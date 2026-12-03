@@ -1,10 +1,13 @@
 import { bindings, defineConfig } from "cf/config";
 
+const oauthKvId = process.env.CONTROLFREAK_OAUTH_KV_ID;
+
 // Default hostnames stay disabled until owner-only authentication is configured.
 export default defineConfig({
   worker: {
     name: "controlfreak-preview",
     entrypoint: "./src/worker/index.ts",
+    compatibilityFlags: ["nodejs_compat"],
     compatibilityDate: "2026-07-30",
     assets: {
       notFoundHandling: "single-page-application",
@@ -24,6 +27,9 @@ export default defineConfig({
       AUTH_MODE: bindings.secret(),
       APP_ORIGIN: bindings.secret(),
       PASSKEY_RP_ID: bindings.secret(),
+      MCP_ENABLED: bindings.secret(),
+      MCP_REDIRECT_URI: bindings.secret(),
+      ...(oauthKvId ? { OAUTH_KV: bindings.kv({ id: oauthKvId }) } : {}),
     },
     workersDev: false,
     previewUrls: false,

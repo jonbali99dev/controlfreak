@@ -49,6 +49,7 @@ const runtimeOptions = {
     "utf8",
   ),
   compatibilityDate: "2026-07-30",
+  compatibilityFlags: ["nodejs_compat"],
   d1Databases: ["DB"],
   bindings: {
     ACCESS_TEAM_DOMAIN: issuer,
@@ -92,10 +93,13 @@ const mf = new Miniflare(runtimeOptions);
 const passkeyMf = new Miniflare({
   ...runtimeOptions,
   port: 3001,
+  kvNamespaces: ["OAUTH_KV"],
   bindings: {
     AUTH_MODE: "passkey",
     APP_ORIGIN: "http://localhost:3001",
     PASSKEY_RP_ID: "localhost",
+    MCP_ENABLED: "1",
+    MCP_REDIRECT_URI: "https://client.example.test/callback",
   },
 });
 const passkeyDb = await passkeyMf.getD1Database("DB");
@@ -103,6 +107,7 @@ for (const migration of [
   "0001_lists.sql",
   "0002_imports.sql",
   "0003_passkeys.sql",
+  "0004_mcp_connections.sql",
 ]) {
   await passkeyDb.exec(
     (await readFile("migrations/" + migration, "utf8"))
@@ -113,7 +118,7 @@ for (const migration of [
 }
 async function resetPasskeyAuth() {
   await passkeyDb.exec(
-    "DELETE FROM auth_sessions; DELETE FROM auth_credentials; DELETE FROM auth_challenges; DELETE FROM auth_rate; UPDATE auth_owner SET auth_version=0,bootstrap_hash=NULL,bootstrap_expires=0,recovery_hash=NULL;",
+    "DELETE FROM mcp_connections; DELETE FROM auth_sessions; DELETE FROM auth_credentials; DELETE FROM auth_challenges; DELETE FROM auth_rate; UPDATE auth_owner SET auth_version=0,bootstrap_hash=NULL,bootstrap_expires=0,recovery_hash=NULL;",
   );
   await passkeyDb
     .prepare(

@@ -2,6 +2,8 @@
 
 Milestone 2, 3 December 2026 (Australia/Sydney). Built on merged mobile app `06a6b0b` (PR #2).
 
+See the [live MCP handoff](live-mcp.md) for the app-hosted connector and rollout checks.
+
 ## Reusable instruction for Dot and other chats
 
 > When I say “send this to Controlfreak,” collect only the additions or edits I explicitly selected. Ask me to resolve ambiguous titles, dates, quantities, or destinations. Suggestions stay in this chat until I select them. If an authorized Controlfreak tool is available, first establish its destination and granted scopes, call it once with one bounded batch and a caller-generated repeatable request ID, and report only its actual receipt. On an uncertain response, retry the identical request ID and payload; never make a new request ID to resolve uncertainty. Edits require explicit IDs, expected revisions and owner approval; never treat a proposal as a committed edit. Do not assume a tool exists or that an installed plugin grants writes.

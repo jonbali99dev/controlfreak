@@ -3,6 +3,7 @@ import { createPreview, applyPreview, undoImport } from "./imports";
 import { readMutation } from "./request";
 import { handlePasskeyAuth, authSettings } from "./passkeys";
 import { passkeyPage, safeAuthAsset } from "./passkey-page";
+import { handleMcpRequest, isMcpRoute } from "./mcp";
 import { browserActor } from "./browser-auth";
 import { applyBatch, readWorkspace } from "./service";
 // Infer bindings directly from the typed deployment configuration.
@@ -20,9 +21,15 @@ const headers = {
 const json = (data: unknown, status = 200) =>
   Response.json(data, { status, headers });
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(
+    request: Request,
+    env: Env,
+    ctx: ExecutionContext,
+  ): Promise<Response> {
     const url = new URL(request.url);
     try {
+      if (isMcpRoute(url.pathname))
+        return await handleMcpRequest(request, env, ctx);
       if (env.AUTH_MODE === "passkey") {
         authSettings(request, env);
         const auth = await handlePasskeyAuth(request, env);

@@ -2,11 +2,16 @@
 const el = (id) => document.getElementById(id);
 let busy = false;
 const returnTo = new URL(location.href).searchParams.get("returnTo");
-const destination = /^\/(todo|shopping|projects)(\/[a-zA-Z0-9_-]+)?$/.test(
-  returnTo || "",
-)
-  ? returnTo
-  : "/todo";
+const returnUrl =
+  returnTo?.startsWith("/") && !returnTo.startsWith("//")
+    ? new URL(returnTo, location.origin)
+    : null;
+const destination =
+  returnUrl?.origin === location.origin &&
+  (returnUrl.pathname === "/oauth/authorize" ||
+    /^\/(todo|shopping|projects)(\/[a-zA-Z0-9_-]+)?$/.test(returnUrl.pathname))
+    ? returnUrl.pathname + returnUrl.search
+    : "/todo";
 const messages = {
   UNAUTHENTICATED: "That code or passkey was not accepted. Try again.",
   AUTH_SETUP_REQUIRED:

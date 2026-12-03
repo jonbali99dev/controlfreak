@@ -98,19 +98,27 @@ async function owner(db: D1Database): Promise<Owner> {
   if (!row) throw new ActionError("AUTH_NOT_CONFIGURED");
   return row;
 }
-export async function passkeyActor(
+export async function passkeyAuthVersion(
   request: Request,
   env: PasskeyEnv,
-): Promise<Actor> {
+): Promise<number> {
   authSettings(request, env);
   const token = sessionToken(request);
   if (!token || token.length > 200) throw new ActionError("UNAUTHENTICATED");
   const row = await env.DB.prepare(
-    "SELECT s.token_hash FROM auth_sessions s JOIN auth_owner o ON o.id=1 AND o.auth_version=s.auth_version WHERE s.token_hash=? AND s.expires_at>?",
+    "SELECT s.auth_version FROM auth_sessions s JOIN auth_owner o ON o.id=1 AND o.auth_version=s.auth_version WHERE s.token_hash=? AND s.expires_at>?",
   )
     .bind(await hashSecret(token), Date.now())
-    .first();
+    .first<{ auth_version: number }>();
   if (!row) throw new ActionError("UNAUTHENTICATED");
+  return row.auth_version;
+}
+
+export async function passkeyActor(
+  request: Request,
+  env: PasskeyEnv,
+): Promise<Actor> {
+  await passkeyAuthVersion(request, env);
   return { id: "owner", scopes: ["workspace:read", "workspace:write"] };
 }
 async function rateLimit(request: Request, db: D1Database) {

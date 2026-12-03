@@ -49,9 +49,16 @@ async function walk(relative = "") {
   }
 }
 await walk();
+const enableMcp = process.env.CONTROLFREAK_MCP_ENABLED === "1";
+const oauthKvId = process.env.CONTROLFREAK_OAUTH_KV_ID;
+const callback = process.env.CONTROLFREAK_MCP_REDIRECT_URI;
+if (enableMcp && (!oauthKvId || !callback)) {
+  throw Error("Supply the owner preview OAuth KV ID and exact client callback");
+}
 const metadata = {
   main_module: "index.js",
   compatibility_date: config.compatibilityDate,
+  compatibility_flags: config.compatibilityFlags ?? [],
   assets: {
     config: {
       not_found_handling: "single-page-application",
@@ -59,7 +66,11 @@ const metadata = {
     },
   },
   bindings: [
-    { name: "DB", type: "d1", database_id: "8aa84f6f-d56b-4289-a9a2-215c428df3b8" },
+    {
+      name: "DB",
+      type: "d1",
+      database_id: "8aa84f6f-d56b-4289-a9a2-215c428df3b8",
+    },
     { name: "ASSETS", type: "assets" },
     { name: "AUTH_MODE", type: "plain_text", text: "passkey" },
     {
@@ -72,6 +83,13 @@ const metadata = {
       type: "plain_text",
       text: "controlfreak-preview.jonbali99dev.workers.dev",
     },
+    ...(enableMcp
+      ? [
+          { name: "OAUTH_KV", type: "kv_namespace", namespace_id: oauthKvId },
+          { name: "MCP_ENABLED", type: "plain_text", text: "1" },
+          { name: "MCP_REDIRECT_URI", type: "plain_text", text: callback },
+        ]
+      : []),
   ],
   observability: {
     enabled: true,

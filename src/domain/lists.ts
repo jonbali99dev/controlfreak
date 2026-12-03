@@ -213,7 +213,10 @@ export function authorizeOperations(
       !actor.scopes.includes(
         list.kind === "shopping" ? "shopping:add" : "tasks:add",
       ) ||
-      ("data" in op && ("position" in op.data || "completed" in op.data))
+      ("data" in op &&
+        Object.keys(op.data).some(
+          (key) => !["title", "listId", "dueDate", "quantity"].includes(key),
+        ))
     )
       throw new ActionError("FORBIDDEN", index);
   });
@@ -236,11 +239,14 @@ export function applyOperations(
         if (existing) throw new ActionError("DUPLICATE_ID");
         let inputData = "data" in op ? op.data : {};
         if (!ownerWrite && entity === "items") {
-          const position = state.items.reduce(
-            (max, item) =>
-              item.listId === inputData.listId ? Math.max(max, item.position) : max,
-            -1,
-          ) + 1;
+          const position =
+            state.items.reduce(
+              (max, item) =>
+                item.listId === inputData.listId
+                  ? Math.max(max, item.position)
+                  : max,
+              -1,
+            ) + 1;
           inputData = { ...inputData, position };
         }
         const data = fields[entity].parse(inputData);

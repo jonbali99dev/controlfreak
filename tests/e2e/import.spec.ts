@@ -205,14 +205,14 @@ test("owner-only routes reject oversized, invalid and tampered imports", async (
     items.filter((x: { listId: string }) => x.listId === "import-validation"),
   ).toEqual([]);
 });
-test("serves no MCP write path when eligibility is unproved", async ({
+test("keeps the MCP route unavailable when the connector is disabled", async ({
   page,
 }) => {
   const response = await page.request.post("/mcp", {
     data: { jsonrpc: "2.0", method: "tools/call", id: 1 },
     headers: { Origin: "http://127.0.0.1:3000" },
   });
-  expect(response.status()).toBe(405);
+  expect(response.status()).toBe(404);
 });
 
 test("imports date-only tasks and refuses undo after a later edit", async ({
