@@ -1,0 +1,200 @@
+{
+  "checks": [
+    {
+      "method": "GET",
+      "path": "/auth",
+      "status": 200,
+      "expected": 200,
+      "ok": true,
+      "contentType": "text/html;charset=utf-8",
+      "location": null
+    },
+    {
+      "method": "GET",
+      "path": "/",
+      "status": 302,
+      "expected": 302,
+      "ok": true,
+      "contentType": null,
+      "location": "https://controlfreak-preview.jonbali99dev.workers.dev/auth?returnTo=%2F"
+    },
+    {
+      "method": "GET",
+      "path": "/todo",
+      "status": 302,
+      "expected": 302,
+      "ok": true,
+      "contentType": null,
+      "location": "https://controlfreak-preview.jonbali99dev.workers.dev/auth?returnTo=%2Ftodo"
+    },
+    {
+      "method": "GET",
+      "path": "/shopping",
+      "status": 302,
+      "expected": 302,
+      "ok": true,
+      "contentType": null,
+      "location": "https://controlfreak-preview.jonbali99dev.workers.dev/auth?returnTo=%2Fshopping"
+    },
+    {
+      "method": "GET",
+      "path": "/projects",
+      "status": 302,
+      "expected": 302,
+      "ok": true,
+      "contentType": null,
+      "location": "https://controlfreak-preview.jonbali99dev.workers.dev/auth?returnTo=%2Fprojects"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/workspace",
+      "status": 401,
+      "expected": 401,
+      "ok": true,
+      "contentType": "application/json",
+      "location": null
+    },
+    {
+      "method": "GET",
+      "path": "/index.html",
+      "status": 401,
+      "expected": 401,
+      "ok": true,
+      "contentType": "application/json",
+      "location": null
+    },
+    {
+      "method": "GET",
+      "path": "/manifests/todo.webmanifest",
+      "status": 401,
+      "expected": 401,
+      "ok": true,
+      "contentType": "application/json",
+      "location": null
+    },
+    {
+      "method": "GET",
+      "path": "/manifests/shopping.webmanifest",
+      "status": 401,
+      "expected": 401,
+      "ok": true,
+      "contentType": "application/json",
+      "location": null
+    },
+    {
+      "method": "GET",
+      "path": "/manifests/projects.webmanifest",
+      "status": 401,
+      "expected": 401,
+      "ok": true,
+      "contentType": "application/json",
+      "location": null
+    },
+    {
+      "method": "GET",
+      "path": "/assets/index-B8ORKbZ2.js",
+      "status": 401,
+      "expected": 401,
+      "ok": true,
+      "contentType": "application/json",
+      "location": null
+    },
+    {
+      "method": "GET",
+      "path": "/assets/index-DnCZAH67.css",
+      "status": 401,
+      "expected": 401,
+      "ok": true,
+      "contentType": "application/json",
+      "location": null
+    },
+    {
+      "method": "GET",
+      "path": "/auth/client.js",
+      "status": 200,
+      "expected": 200,
+      "ok": true,
+      "contentType": "text/javascript",
+      "location": null
+    },
+    {
+      "method": "GET",
+      "path": "/auth/webauthn.js",
+      "status": 200,
+      "expected": 200,
+      "ok": true,
+      "contentType": "text/javascript",
+      "location": null
+    },
+    {
+      "method": "GET",
+      "path": "/auth/login.css",
+      "status": 200,
+      "expected": 200,
+      "ok": true,
+      "contentType": "text/css",
+      "location": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/batches",
+      "status": 401,
+      "expected": 401,
+      "ok": true,
+      "contentType": "application/json",
+      "location": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/import-previews",
+      "status": 401,
+      "expected": 401,
+      "ok": true,
+      "contentType": "application/json",
+      "location": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/workspace",
+      "status": 401,
+      "expected": 401,
+      "ok": true,
+      "contentType": "application/json",
+      "location": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/register/options",
+      "status": 401,
+      "expected": 401,
+      "ok": true,
+      "contentType": "application/json",
+      "location": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/logout",
+      "status": 403,
+      "expected": 403,
+      "ok": true,
+      "contentType": "application/json",
+      "location": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/status",
+      "status": 200,
+      "expected": 200,
+      "ok": true,
+      "contentType": "application/json",
+      "location": null
+    }
+  ],
+  "status": {
+    "mode": "passkey",
+    "enrolled": false
+  },
+  "workerVersion": "8160ec99-8df1-4b98-b3f8-9e75b497c9f3",
+  "codeSha256": "6bb0ecefba8a1274ae5a8c47e32d7bee3d39dc1d0ef89b08e217da2dba916222",
+  "ownerEnrolledByAgent": false
+}

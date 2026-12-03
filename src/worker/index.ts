@@ -1,6 +1,8 @@
 import { ActionError, type ActionBatch } from "../domain/contracts";
 import { createPreview, applyPreview, undoImport } from "./imports";
 import { readMutation } from "./request";
+import { handlePasskeyAuth, authSettings } from "./passkeys";
+import { passkeyPage, safeAuthAsset } from "./passkey-page";
 import { browserActor } from "./browser-auth";
 import { applyBatch, readWorkspace } from "./service";
 // Infer bindings directly from the typed deployment configuration.
@@ -21,6 +23,34 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     try {
+      if (env.AUTH_MODE === "passkey") {
+        authSettings(request, env);
+        const auth = await handlePasskeyAuth(request, env);
+        if (auth) return auth;
+        if (url.pathname === "/auth" && request.method === "GET")
+          return new Response(passkeyPage, {
+            headers: {
+              ...headers,
+              "Content-Type": "text/html;charset=utf-8",
+              "Referrer-Policy": "no-referrer",
+            },
+          });
+        if (
+          ["/auth/client.js", "/auth/webauthn.js", "/auth/login.css"].includes(
+            url.pathname,
+          ) &&
+          ["GET", "HEAD"].includes(request.method)
+        ) {
+          const asset = await safeAuthAsset(
+            await env.ASSETS.fetch(request),
+            url.pathname,
+          );
+          const result = new Response(asset.body, asset);
+          for (const [name, value] of Object.entries(headers))
+            result.headers.set(name, value);
+          return result;
+        }
+      }
       const actor = await browserActor(request, env);
       if (url.pathname === "/api/v1/workspace" && request.method === "GET")
         return json(await readWorkspace(env.DB));
@@ -69,27 +99,43 @@ export default {
       return response;
     } catch (error) {
       if (error instanceof ActionError) {
+        if (
+          error.code === "UNAUTHENTICATED" &&
+          env.AUTH_MODE === "passkey" &&
+          request.method === "GET" &&
+          !url.pathname.startsWith("/api/") &&
+          request.headers.get("Accept")?.includes("text/html")
+        ) {
+          const login = new URL("/auth", url);
+          login.searchParams.set("returnTo", url.pathname);
+          return new Response(null, {
+            status: 302,
+            headers: { ...headers, Location: login.toString() },
+          });
+        }
         const status =
-          error.code === "UNAUTHENTICATED"
-            ? 401
-            : error.code === "BATCH_TOO_LARGE"
-              ? 413
-              : error.code === "JSON_REQUIRED"
-                ? 415
-                : error.code === "PREVIEW_EXPIRED"
-                  ? 410
-                  : error.code.endsWith("_NOT_FOUND")
-                    ? 404
-                    : error.code === "AUTH_NOT_CONFIGURED"
-                      ? 503
-                      : error.code === "FORBIDDEN" ||
-                          error.code === "ORIGIN_REJECTED"
-                        ? 403
-                        : error.code.includes("CONFLICT")
-                          ? 409
-                          : error.code === "PERSISTENCE_FAILED"
-                            ? 503
-                            : 400;
+          error.code === "AUTH_RATE_LIMIT"
+            ? 429
+            : error.code === "UNAUTHENTICATED"
+              ? 401
+              : error.code === "BATCH_TOO_LARGE"
+                ? 413
+                : error.code === "JSON_REQUIRED"
+                  ? 415
+                  : error.code === "PREVIEW_EXPIRED"
+                    ? 410
+                    : error.code.endsWith("_NOT_FOUND")
+                      ? 404
+                      : error.code === "AUTH_NOT_CONFIGURED"
+                        ? 503
+                        : error.code === "FORBIDDEN" ||
+                            error.code === "ORIGIN_REJECTED"
+                          ? 403
+                          : error.code.includes("CONFLICT")
+                            ? 409
+                            : error.code === "PERSISTENCE_FAILED"
+                              ? 503
+                              : 400;
         return json(
           {
             code: error.code,

@@ -1,6 +1,6 @@
 import { bindings, defineConfig } from "cf/config";
 
-// No deployment hostname is enabled until its owner-only Access policy exists.
+// Default hostnames stay disabled until owner-only authentication is configured.
 export default defineConfig({
   worker: {
     name: "controlfreak-preview",
@@ -21,6 +21,9 @@ export default defineConfig({
       ACCESS_TEAM_DOMAIN: bindings.secret(),
       ACCESS_AUD: bindings.secret(),
       OWNER_EMAIL: bindings.secret(),
+      AUTH_MODE: bindings.secret(),
+      APP_ORIGIN: bindings.secret(),
+      PASSKEY_RP_ID: bindings.secret(),
     },
     workersDev: false,
     previewUrls: false,
