@@ -85,12 +85,14 @@ const mf = new Miniflare({
   },
 });
 const db = await mf.getD1Database("DB");
-await db.exec(
-  (await readFile("migrations/0001_lists.sql", "utf8"))
-    .split("\n")
-    .filter((x) => !x.startsWith("--"))
-    .join(" "),
-);
+for (const migration of ["0001_lists.sql", "0002_imports.sql"]) {
+  await db.exec(
+    (await readFile("migrations/" + migration, "utf8"))
+      .split("\n")
+      .filter((x) => !x.startsWith("--"))
+      .join(" "),
+  );
+}
 await mf.ready;
 ready = true;
 console.log(

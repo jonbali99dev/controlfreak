@@ -1340,3 +1340,21 @@ textarea,
 .empty > svg {
   color: var(--muted);
 }
+.import-changes {
+  padding-left: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.import-changes li {
+  margin-block: 0.5rem;
+}
+.receipt-id {
+  overflow-wrap: anywhere;
+}
+.dialog textarea {
+  width: 100%;
+  max-width: 100%;
+  font: inherit;
+  border: 2px solid currentColor;
+  padding: 0.5rem;
+  resize: vertical;
+}

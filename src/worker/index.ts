@@ -1,4 +1,6 @@
 import { ActionError, type ActionBatch } from "../domain/contracts";
+import { createPreview, applyPreview, undoImport } from "./imports";
+import { readMutation } from "./request";
 import { browserActor } from "./browser-auth";
 import { applyBatch, readWorkspace } from "./service";
 // Infer bindings directly from the typed deployment configuration.
@@ -23,47 +25,38 @@ export default {
       if (url.pathname === "/api/v1/workspace" && request.method === "GET")
         return json(await readWorkspace(env.DB));
       if (url.pathname === "/api/v1/batches" && request.method === "POST") {
-        if (
-          request.headers.get("Origin") !== url.origin ||
-          request.headers.get("Sec-Fetch-Site") === "cross-site"
-        )
-          throw new ActionError("ORIGIN_REJECTED");
-        if (
-          request.headers.get("Content-Type")?.split(";")[0] !==
-          "application/json"
-        )
-          return json({ code: "JSON_REQUIRED" }, 415);
+        const batch = (await readMutation(request)) as ActionBatch;
         const requestId = request.headers.get("Idempotency-Key");
         if (!requestId) throw new ActionError("INVALID_IDEMPOTENCY_KEY");
-        if (Number(request.headers.get("Content-Length")) > 16384)
-          return json({ code: "BATCH_TOO_LARGE" }, 413);
-        let bytes = 0;
-        const chunks: Uint8Array[] = [];
-        const reader = request.body?.getReader();
-        if (!reader) throw new ActionError("INVALID_BATCH");
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          bytes += value.byteLength;
-          if (bytes > 16384) {
-            await reader.cancel();
-            return json({ code: "BATCH_TOO_LARGE" }, 413);
-          }
-          chunks.push(value);
-        }
-        const combined = new Uint8Array(bytes);
-        let offset = 0;
-        for (const chunk of chunks) {
-          combined.set(chunk, offset);
-          offset += chunk.length;
-        }
-        let batch: ActionBatch;
-        try {
-          batch = JSON.parse(new TextDecoder().decode(combined));
-        } catch {
-          throw new ActionError("INVALID_BATCH");
-        }
         return json(await applyBatch(env.DB, actor, batch, requestId));
+      }
+      if (
+        url.pathname === "/api/v1/import-previews" &&
+        request.method === "POST"
+      )
+        return json(
+          await createPreview(env.DB, actor, await readMutation(request)),
+        );
+      const apply = url.pathname.match(
+        /^\/api\/v1\/import-previews\/([a-zA-Z0-9_-]{1,80})\/apply$/,
+      );
+      const undo = url.pathname.match(
+        /^\/api\/v1\/batches\/([a-zA-Z0-9_-]{1,80})\/undo$/,
+      );
+      if ((apply || undo) && request.method === "POST") {
+        const input = await readMutation(request);
+        if (
+          !input ||
+          typeof input !== "object" ||
+          Array.isArray(input) ||
+          Object.keys(input).length
+        )
+          throw new ActionError("INVALID_BATCH");
+        return json(
+          apply
+            ? await applyPreview(env.DB, actor, apply[1])
+            : await undoImport(env.DB, actor, undo![1]),
+        );
       }
       if (url.pathname.startsWith("/api/"))
         return json({ code: "NOT_FOUND" }, 404);
@@ -79,15 +72,24 @@ export default {
         const status =
           error.code === "UNAUTHENTICATED"
             ? 401
-            : error.code === "AUTH_NOT_CONFIGURED"
-              ? 503
-              : error.code === "FORBIDDEN" || error.code === "ORIGIN_REJECTED"
-                ? 403
-                : error.code.includes("CONFLICT")
-                  ? 409
-                  : error.code === "PERSISTENCE_FAILED"
-                    ? 503
-                    : 400;
+            : error.code === "BATCH_TOO_LARGE"
+              ? 413
+              : error.code === "JSON_REQUIRED"
+                ? 415
+                : error.code === "PREVIEW_EXPIRED"
+                  ? 410
+                  : error.code.endsWith("_NOT_FOUND")
+                    ? 404
+                    : error.code === "AUTH_NOT_CONFIGURED"
+                      ? 503
+                      : error.code === "FORBIDDEN" ||
+                          error.code === "ORIGIN_REJECTED"
+                        ? 403
+                        : error.code.includes("CONFLICT")
+                          ? 409
+                          : error.code === "PERSISTENCE_FAILED"
+                            ? 503
+                            : 400;
         return json(
           {
             code: error.code,

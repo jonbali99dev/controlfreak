@@ -1,12 +1,21 @@
 import {
   ActionError,
+  canonicalJson,
   type ActionBatch,
   type Actor,
   type BatchReceipt,
   type Entity,
   type Workspace,
 } from "../domain/contracts";
-import { applyOperations } from "../domain/lists";
+import { applyOperations, authorizeOperations } from "../domain/lists";
+type BatchContext =
+  | {
+      kind: "import";
+      previewId: string;
+      destinationId: string;
+      destinationKind: "todo" | "shopping";
+    }
+  | { kind: "import-undo"; sourceBatchId: string };
 const entities: Entity[] = ["projects", "lists", "items", "chats"];
 export async function readWorkspace(db: D1Database): Promise<Workspace> {
   const results = await db.batch<Record<string, unknown>>([
@@ -41,33 +50,84 @@ export async function applyBatch(
   actor: Actor,
   batch: ActionBatch,
   requestId: string,
+  context?: BatchContext,
 ): Promise<BatchReceipt> {
   if (!actor.scopes.includes("workspace:write"))
-    throw new ActionError("FORBIDDEN");
-  if (!/^[A-Za-z0-9_-]{1,100}$/.test(requestId))
-    throw new ActionError("INVALID_IDEMPOTENCY_KEY");
+    authorizeOperations(await readWorkspace(db), actor, batch);
+  const validKey = context
+    ? requestId ===
+      (context.kind === "import"
+        ? "import:" + context.previewId
+        : "undo:" + context.sourceBatchId)
+    : /^[A-Za-z0-9_-]{1,100}$/.test(requestId);
+  if (!validKey) throw new ActionError("INVALID_IDEMPOTENCY_KEY");
   const encoded = new TextEncoder().encode(JSON.stringify(batch));
-  if (encoded.length > 16384) throw new ActionError("BATCH_TOO_LARGE");
-  const fingerprint = Array.from(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", encoded)),
-  )
-    .map((x) => x.toString(16).padStart(2, "0"))
-    .join("");
+  if (context?.kind !== "import" && encoded.length > 16384)
+    throw new ActionError("BATCH_TOO_LARGE");
+  const hash = async (bytes: Uint8Array<ArrayBuffer>) =>
+    Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)))
+      .map((x) => x.toString(16).padStart(2, "0"))
+      .join("");
+  const fingerprint =
+    "c1:" + (await hash(new TextEncoder().encode(canonicalJson(batch))));
+  const legacyFingerprint = await hash(encoded);
+  const matches = (saved: string) =>
+    saved === fingerprint || saved === legacyFingerprint;
+  async function replay(prior: {
+    fingerprint: string;
+    receipt: string;
+  }): Promise<BatchReceipt> {
+    if (!matches(prior.fingerprint))
+      throw new ActionError("IDEMPOTENCY_CONFLICT");
+    const saved = JSON.parse(prior.receipt) as BatchReceipt;
+    if (context?.kind === "import") {
+      const provenance = await db
+        .prepare(
+          "SELECT batch_id FROM import_commits WHERE preview_id=? AND owner_id=? AND request_id=?",
+        )
+        .bind(context.previewId, actor.id, requestId)
+        .first<{ batch_id: string }>();
+      if (!provenance || provenance.batch_id !== saved.batchId)
+        throw new ActionError("IDEMPOTENCY_CONFLICT");
+    }
+    return saved;
+  }
   const prior = await db
     .prepare(
       "SELECT fingerprint,receipt FROM batch_history WHERE actor_id=? AND request_id=?",
     )
     .bind(actor.id, requestId)
     .first<{ fingerprint: string; receipt: string }>();
-  if (prior) {
-    if (prior.fingerprint !== fingerprint)
-      throw new ActionError("IDEMPOTENCY_CONFLICT");
-    return JSON.parse(prior.receipt);
-  }
+  if (prior) return replay(prior);
   const before = await readWorkspace(db);
   let after: Workspace;
   try {
-    after = applyOperations(before, actor, batch);
+    let effectiveBatch = batch;
+    if (context?.kind === "import") {
+      const list = before.lists.find((x) => x.id === context.destinationId);
+      if (!list || list.kind !== context.destinationKind)
+        throw new ActionError("DESTINATION_KIND_MISMATCH");
+      const start =
+        Math.max(
+          -1,
+          ...before.items
+            .filter((x) => x.listId === list.id)
+            .map((x) => x.position),
+        ) + 1;
+      effectiveBatch = {
+        version: 1,
+        operations: batch.operations.map((op, index) => {
+          if (
+            op.op !== "items.create" ||
+            !("data" in op) ||
+            op.data.listId !== list.id
+          )
+            throw new ActionError("INVALID_BATCH", index);
+          return { ...op, data: { ...op.data, position: start + index } };
+        }),
+      };
+    }
+    after = applyOperations(before, actor, effectiveBatch);
   } catch (error) {
     // A same-key writer may commit between the receipt lookup and workspace read.
     const committed = await db
@@ -76,11 +136,7 @@ export async function applyBatch(
       )
       .bind(actor.id, requestId)
       .first<{ fingerprint: string; receipt: string }>();
-    if (committed) {
-      if (committed.fingerprint !== fingerprint)
-        throw new ActionError("IDEMPOTENCY_CONFLICT");
-      return JSON.parse(committed.receipt);
-    }
+    if (committed) return replay(committed);
     throw error;
   }
   const receipt: BatchReceipt = {
@@ -174,11 +230,19 @@ export async function applyBatch(
         requestId,
         fingerprint,
         JSON.stringify(receipt),
-        JSON.stringify(before),
-        JSON.stringify(after),
+        JSON.stringify(auditState(before, touched)),
+        JSON.stringify(auditState(after, touched)),
         new Date().toISOString(),
       ),
   );
+  if (context?.kind === "import")
+    statements.push(
+      db
+        .prepare(
+          "INSERT INTO import_commits(preview_id,owner_id,request_id,batch_id) VALUES (?,?,?,?)",
+        )
+        .bind(context.previewId, actor.id, requestId, receipt.batchId),
+    );
   try {
     await db.batch(statements);
   } catch {
@@ -188,14 +252,20 @@ export async function applyBatch(
       )
       .bind(actor.id, requestId)
       .first<{ fingerprint: string; receipt: string }>();
-    if (retry) {
-      if (retry.fingerprint !== fingerprint)
-        throw new ActionError("IDEMPOTENCY_CONFLICT");
-      return JSON.parse(retry.receipt);
-    }
+    if (retry) return replay(retry);
     if ((await readWorkspace(db)).revision !== before.revision)
       throw new ActionError("REVISION_CONFLICT");
     throw new ActionError("PERSISTENCE_FAILED");
   }
   return receipt;
+}
+
+function auditState(state: Workspace, touched: Set<string>): Workspace {
+  return {
+    revision: state.revision,
+    projects: state.projects.filter((x) => touched.has(x.id)),
+    lists: state.lists.filter((x) => touched.has(x.id)),
+    items: state.items.filter((x) => touched.has(x.id)),
+    chats: state.chats.filter((x) => touched.has(x.id)),
+  };
 }

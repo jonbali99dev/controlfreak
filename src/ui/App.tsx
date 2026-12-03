@@ -42,6 +42,7 @@ import {
 import { DraftQueue } from "./lib/drafts";
 import { TaskTree } from "./components/TaskTree";
 import { Button } from "./components/ui/button";
+import { ImportDialog } from "./import/ImportDialog";
 import { Dialog } from "./components/ui/dialog";
 type Editor = {
   entity: Entity;
@@ -91,6 +92,7 @@ export function App() {
   const [projectId, setProjectId] = useState<string | null>(
     () => location.pathname.split("/")[2] || null,
   );
+  const [importOpen, setImportOpen] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [quick, setQuick] = useState("");
   const [error, setError] = useState("");
@@ -285,6 +287,7 @@ export function App() {
         autoPush &&
         !idleBlocked.current &&
         !editor &&
+        !importOpen &&
         Date.now() - activity.current >= 90000 &&
         queue.current?.dirty
       )
@@ -298,7 +301,7 @@ export function App() {
       window.removeEventListener("scroll", active, true);
       window.removeEventListener("beforeunload", warn);
     };
-  }, [autoPush, editor, pushChanges]);
+  }, [autoPush, editor, importOpen, pushChanges]);
   const mutate = useCallback(
     async (operations: Operation[]): Promise<boolean> => {
       if (!queue.current) return false;
@@ -523,6 +526,15 @@ export function App() {
           )}
         </div>
       </header>
+      {importOpen && (
+        <ImportDialog
+          lists={state.lists.filter((x) => listIsVisible(state, x.id))}
+          projects={state.projects}
+          initialDestination={actualSelected?.id}
+          onClose={() => setImportOpen(false)}
+          onChanged={load}
+        />
+      )}
       <main>
         <div className="page-heading">
           <h1>{labels[view]}</h1>
@@ -1100,6 +1112,16 @@ export function App() {
               >
                 {archive ? <X size={16} /> : <Archive size={16} />}
                 {archive ? "Back to active" : "Archive"}
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={busy || expired}
+                onClick={async () => {
+                  if (queue.current?.dirty && !(await pushChanges())) return;
+                  setImportOpen(true);
+                }}
+              >
+                Import list
               </Button>
               <Button variant="ghost" onClick={() => downloadWorkspace(state)}>
                 {" "}

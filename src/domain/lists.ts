@@ -13,6 +13,7 @@ import {
   type Workspace,
   type Entity,
   type BaseRecord,
+  type Operation,
 } from "./contracts";
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
 const text = z.string().trim().min(1).max(200);
@@ -179,13 +180,35 @@ function validateState(state: Workspace) {
       throw new ActionError("INVALID_PROJECT");
   if (ids.size > 2000) throw new ActionError("WORKSPACE_LIMIT");
 }
+export function authorizeOperations(
+  state: Workspace,
+  actor: Actor,
+  batch: ActionBatch,
+) {
+  if (actor.scopes.includes("workspace:write")) return;
+  if (!Array.isArray(batch.operations)) throw new ActionError("INVALID_BATCH");
+  batch.operations.forEach((op: Operation, index: number) => {
+    const list =
+      op.op === "items.create" && "data" in op
+        ? state.lists.find((x) => x.id === op.data.listId)
+        : undefined;
+    if (
+      !list ||
+      !actor.allowedListIds?.includes(list.id) ||
+      !actor.scopes.includes(
+        list.kind === "shopping" ? "shopping:add" : "tasks:add",
+      ) ||
+      ("data" in op && op.data.completed === true)
+    )
+      throw new ActionError("FORBIDDEN", index);
+  });
+}
 export function applyOperations(
   original: Workspace,
   actor: Actor,
   input: ActionBatch,
 ): Workspace {
-  if (!actor.scopes.includes("workspace:write"))
-    throw new ActionError("FORBIDDEN");
+  authorizeOperations(original, actor, input);
   const parsed = batchSchema.safeParse(input);
   if (!parsed.success) {
     const index = parsed.error.issues.find((x) => x.path[0] === "operations")
