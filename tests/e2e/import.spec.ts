@@ -114,41 +114,6 @@ test("pasteReviewApplyRetryAndUndo against the authenticated Worker", async ({
     fullPage: true,
   });
 });
-test("pulls from the separate inbox and saves only after owner review", async ({
-  page,
-  playwright,
-}) => {
-  const requestId = "65dc203b-9a88-4885-826b-6becb57e4428";
-  const signedOut = await playwright.request.newContext({
-    baseURL: "http://127.0.0.1:3000",
-  });
-  expect(
-    (
-      await signedOut.post("/api/v1/inbox-previews", {
-        headers: { Origin: "http://127.0.0.1:3000" },
-        data: { requestId },
-      })
-    ).status(),
-  ).toBe(401);
-  await signedOut.dispose();
-  await seed(page, "inbox-groceries");
-  await page.goto("/shopping");
-  await page.getByRole("button", { name: "Import list", exact: true }).click();
-  await page.getByLabel("Inbox request ID").fill(requestId);
-  await page.getByRole("button", { name: "Pull from inbox" }).click();
-  await expect(page.getByRole("dialog")).toContainText("Inbox tomatoes · 4");
-  const savedItems = async () =>
-    (await (await page.request.get("/api/v1/workspace")).json()).items.filter(
-      (item: { listId: string }) => item.listId === "inbox-groceries",
-    );
-  expect(await savedItems()).toHaveLength(0);
-  await page.getByRole("button", { name: "Apply import", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Saved 1 additions");
-  expect(await savedItems()).toEqual([
-    expect.objectContaining({ title: "Inbox tomatoes", quantity: "4" }),
-  ]);
-});
-
 test("keeps paste and review through expired authentication", async ({
   page,
   context,

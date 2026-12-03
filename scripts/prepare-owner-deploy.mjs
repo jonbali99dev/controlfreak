@@ -19,9 +19,6 @@ const databaseId = production ? process.env.CONTROLFREAK_D1_ID : previewDbId;
 if (!databaseId || (production && databaseId === previewDbId)) {
   throw Error("Set CONTROLFREAK_D1_ID to the production database UUID");
 }
-const inboxId = process.env.CONTROLFREAK_INBOX_D1_ID;
-if (inboxId && [databaseId, previewDbId].includes(inboxId))
-  throw Error("The inbox requires a separate database");
 if (config.name !== workerName || config.assets?.runWorkerFirst !== true)
   throw Error("Unexpected build configuration");
 const manifest = {};
@@ -79,7 +76,6 @@ const metadata = {
       type: "d1",
       database_id: databaseId,
     },
-    ...(inboxId ? [{ name: "INBOX", type: "d1", database_id: inboxId }] : []),
     { name: "ASSETS", type: "assets" },
     { name: "AUTH_MODE", type: "plain_text", text: "passkey" },
     {

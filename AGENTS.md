@@ -4,4 +4,4 @@ For interface changes, read and preserve [the interface design reference](docs/i
 
 Preserve existing passkey/Access authentication, worker-first private assets, revision checks and exact retry identity. UI changes should continue to use the existing local draft queue and batch API.
 
-For chat content staging, use the [ControlFreak inbox skill](.agents/skills/controlfreak-inbox/SKILL.md). Routine additions use the inbox workflow. Source changes and database maintenance require their own task scope.
+For routine chat reads and changes, use the [ControlFreak skill](.agents/skills/controlfreak/SKILL.md). Source changes, deployment and database maintenance are separate tasks.
