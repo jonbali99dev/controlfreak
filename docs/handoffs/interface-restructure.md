@@ -57,3 +57,9 @@ Explicit drop gaps reorder siblings immediately; every row hit nests instead. Ke
 Verification: lint, TypeScript and 49 Worker/unit tests passed; full browser suite passed 32 tests. Reproductions for missing overview/secondary-list subtask inputs and row-edge nesting failed before their fixes and passed afterward. After matching the login palette, the final build and 4 focused overview/text-size/passkey flows passed, including Large text at 320px. Physical iPhone keyboard behavior remains a device acceptance check.
 
 Refinements published from `cf88d0d` as Cloudflare version `f51849c5-a0d3-4ee5-a194-63f8bada2345` (deployment `6407b3c9-6c8f-4c0c-9611-c224ccb5cd65`). Previous version `e7c803bb-e53e-48d1-aed3-fa36db3ae090` is the immediate rollback target. Reconfirmed unchanged D1/passkey bindings, worker-first private routing and disabled preview aliases. Updated live signed-out evidence covers the root manifest and dark login stylesheet as well as protected app data/assets.
+
+## Deeper brutalist typography pass
+
+Near-black `#0b0b0b` replaces the softer charcoal across the app, login and launch manifests. Stronger-contrast 1px rules define fields, sections and navigation. A system monospace stack supplies bold industrial typography without new dependencies or font downloads. Task titles/dates are stronger; useful secondary labels are at least 13px (normally 14px), including filters, metadata, footer actions and badges. Removed redundant project-notes/comma captions and decorative subtask counts. Header action reads Push while retaining a full accessible name and a distinct busy state. The design reference records these choices.
+
+Validation for this visual pass: lint, TypeScript, production build and all 32 browser flows passed, including narrow 320/390/430px layouts, Large text at 320px, queued writes during edits and native passkey flows. No database, authentication or batch API changes.

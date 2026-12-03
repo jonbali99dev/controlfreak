@@ -1,5 +1,5 @@
 :root {
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   color: #20221f;
   background: #f6f5f1;
   font-synthesis: none;
@@ -854,11 +854,11 @@ h1 {
 :root {
   color-scheme: dark;
   color: #e9e7e2;
-  background: #191919;
-  --paper: #191919;
+  background: #0b0b0b;
+  --paper: #0b0b0b;
   --ink: #e9e7e2;
-  --muted: #a09f9a;
-  --line: #363636;
+  --muted: #b5b2aa;
+  --line: #55554f;
   --blue: #c5c2bb;
 }
 body {
@@ -894,7 +894,7 @@ h1 {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #242424;
+  background: #111111;
   border: 1px solid var(--line);
   color: var(--muted);
   padding: 9px 11px;
@@ -910,7 +910,7 @@ h1 {
   position: absolute;
   right: 0;
   top: 45px;
-  background: #272727;
+  background: #111111;
   border: 1px solid var(--line);
   padding: 6px;
   display: flex;
@@ -931,7 +931,7 @@ h1 {
   font-size: 12px;
 }
 .button-ghost:hover {
-  background: #2a2a2a;
+  background: #181818;
 }
 .button-outline {
   border-color: #555;
@@ -945,10 +945,10 @@ h1 {
   min-height: 44px;
 }
 .tab-count {
-  background: #303030;
+  background: #181818;
 }
 .quick-entry {
-  background: #232323;
+  background: #111111;
   border: 1px solid #4c4c4c;
   border-radius: 9px;
   min-height: 54px;
@@ -1026,7 +1026,7 @@ textarea,
   border-radius: 5px;
 }
 .check-target input:checked + .checkbox-face {
-  color: #191919;
+  color: #0b0b0b;
 }
 .drag-handle {
   touch-action: none;
@@ -1128,7 +1128,7 @@ textarea,
 
 .bottom-nav {
   max-width: 800px;
-  background: #1d1d1d;
+  background: #0b0b0b;
   border-top: 1px solid var(--line);
 }
 .bottom-nav > a {
@@ -1151,7 +1151,7 @@ textarea,
 .push-changes:disabled {
   opacity: 1;
   color: #96938e;
-  background: #292929;
+  background: #111111;
   border-color: #3c3c3c;
 }
 .push-changes.dirty:not(:disabled) {
@@ -1189,7 +1189,7 @@ textarea,
   margin: 0 0 28px;
 }
 .overview-links button {
-  background: #242424;
+  background: #111111;
   border: 1px solid var(--line);
   min-height: 74px;
   border-radius: 9px;
@@ -1223,7 +1223,7 @@ textarea,
 .dialog {
   border: 1px solid #444;
   border-radius: 18px;
-  background: #242424;
+  background: #111111;
   padding: 24px;
   max-width: 460px;
   box-shadow: 0 18px 70px #0008;
@@ -1248,7 +1248,7 @@ textarea,
 .editor-form input:not([type="checkbox"]),
 .editor-form select,
 .editor-form textarea {
-  background: #1c1c1c;
+  background: #0b0b0b;
   border: 1px solid #484848;
   border-radius: 7px;
   min-height: 46px;
@@ -1373,8 +1373,8 @@ textarea,
 /* Product direction: square, flat, monochrome blocks. See docs/interface-design.md. */
 :root {
   --body-text: 16px;
-  --task-text: 16px;
-  --secondary-text: 13px;
+  --task-text: 17px;
+  --secondary-text: 14px;
   --control-text: 14px;
   --page-title: 24px;
   font-size: var(--body-text);
@@ -1382,14 +1382,14 @@ textarea,
 :root[data-text-size="compact"] {
   --body-text: 14px;
   --task-text: 14px;
-  --secondary-text: 12px;
-  --control-text: 12px;
+  --secondary-text: 13px;
+  --control-text: 13px;
   --page-title: 23px;
 }
 :root[data-text-size="large"] {
   --body-text: 18px;
-  --task-text: 18px;
-  --secondary-text: 15px;
+  --task-text: 20px;
+  --secondary-text: 16px;
   --control-text: 16px;
   --page-title: 26px;
 }
@@ -1474,7 +1474,7 @@ h1 {
   gap: 8px;
 }
 .editor-form .card-title input {
-  background: #191919;
+  background: #0b0b0b;
   border: 1px solid #85827c;
   padding: 12px;
   font-size: max(20px, var(--task-text));
@@ -1533,7 +1533,7 @@ h1 {
   min-height: 44px;
   padding: 9px 10px;
   border: 1px solid #85827c;
-  background: #242424;
+  background: #111111;
   color: var(--ink);
   font: inherit;
   font-size: max(16px, var(--task-text));
@@ -1620,4 +1620,162 @@ h1 {
 .list-tools > strong {
   overflow-wrap: anywhere;
   max-width: 100%;
+}
+
+/* Strong monospace typography and sharp one-pixel rules. */
+:root {
+  --rule: #aaa79f;
+}
+.brand,
+.tabs,
+.section-label,
+.bottom-nav {
+  border-color: var(--rule);
+}
+.tabs > button {
+  border-bottom-width: 1px;
+}
+.tabs > button.active {
+  border-bottom-color: var(--ink);
+}
+h1,
+h2,
+h3 {
+  font-weight: 700;
+}
+h1 {
+  text-transform: uppercase;
+  letter-spacing: -1px;
+}
+.brand > a {
+  font-weight: 700;
+  letter-spacing: -1px;
+}
+.button,
+.tabs > button,
+.bottom-nav > a {
+  font-weight: 600;
+}
+.item-title > span {
+  font-weight: 600;
+  line-height: 1.5;
+}
+.header-controls .push-changes {
+  font-size: var(--control-text);
+  min-height: 40px;
+  border-color: var(--rule);
+}
+.quick-entry,
+.overview-links button,
+.notification-box,
+.account-menu,
+.dialog,
+.button-outline,
+.editor-form input:not([type="checkbox"]),
+.editor-form select,
+.editor-form textarea,
+.inline-task input {
+  border-width: 1px;
+  border-color: var(--rule);
+}
+.quick-entry {
+  background: #0b0b0b;
+}
+.overview-links button {
+  background: #111111;
+}
+.dialog {
+  background: #111111;
+}
+.checkbox-face {
+  border-color: var(--ink);
+}
+.drag-handle {
+  color: var(--muted);
+}
+.task-date time {
+  font-size: var(--task-text);
+  font-weight: 700;
+}
+.urgent {
+  font-size: var(--secondary-text);
+  border-color: var(--rule);
+  padding: 2px 5px;
+}
+.collapse-task {
+  font-size: var(--secondary-text);
+}
+.tabs > button > span:not(.tab-count):not(.activity-dot),
+.section-label > span,
+.section-actions,
+.sublists,
+.sublists span,
+.list-tools > strong,
+.archive-row small,
+.archive-row strong,
+.filter > button,
+.metadata dt,
+.metadata dd,
+.chat-row > a,
+.project-list,
+.project-list > span:last-child,
+.dialog-actions .button {
+  font-size: var(--secondary-text);
+}
+.page-footer .button {
+  font-size: max(13px, var(--secondary-text));
+}
+.page-footer .button svg {
+  width: 14px;
+  height: 14px;
+}
+.bottom-nav b {
+  font-size: 13px;
+  line-height: 1.2;
+  padding: 2px 4px;
+}
+.notification-box {
+  font-weight: 600;
+}
+.entry-caption {
+  margin: 10px 0 14px;
+  padding: 0;
+  font-size: var(--secondary-text);
+}
+.filter {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.editor-form input:not([type="checkbox"]),
+.editor-form select,
+.editor-form textarea,
+.dialog textarea {
+  font-family: inherit;
+  font-size: max(16px, var(--body-text));
+}
+.editor-form .card-title input {
+  font-size: max(20px, var(--task-text));
+}
+@media (max-width: 560px) {
+  .header-controls {
+    gap: 4px;
+  }
+  .header-controls .push-changes {
+    padding-inline: 7px;
+  }
+  .page-footer {
+    gap: 2px;
+  }
+  .page-footer .button {
+    padding-inline: 7px;
+  }
+}
+.project-header .button,
+.sublists > button,
+.empty p,
+.error {
+  font-size: var(--secondary-text);
+}
+.project-goal {
+  font-size: var(--body-text);
 }

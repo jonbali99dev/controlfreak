@@ -607,11 +607,13 @@ export function App() {
         <div className="header-controls">
           <Button
             className={`push-changes ${dirty ? "dirty" : ""}`}
+            aria-label={busy ? "Pushing changes" : "Push changes"}
+            aria-busy={busy}
             disabled={!dirty || busy || expired}
             onClick={() => void pushChanges()}
           >
             <Upload size={16} />
-            {busy ? "Pushing…" : "Push changes"}
+            {busy ? "Pushing" : "Push"}
           </Button>
           <div className="account">
             <Button
@@ -694,7 +696,6 @@ export function App() {
               <section className="archive">
                 <div className="section-label">
                   <h2>Archive</h2>
-                  <span>RESTORE ANYTIME</span>
                 </div>
                 {(["projects", "lists", "items", "chats"] as Entity[]).flatMap(
                   (entity) =>
@@ -796,9 +797,6 @@ export function App() {
                   <section>
                     <div className="project-header">
                       <div>
-                        <p className="eyebrow">
-                          {project.code} / PROJECT NOTES
-                        </p>
                         <h2>{project.title}</h2>
                       </div>
                       <Button
@@ -1139,12 +1137,9 @@ export function App() {
                     <ArrowUpRight size={20} />
                   </Button>
                 </form>
-                <div className="entry-caption">
-                  {destination
-                    ? `ADDING TO ${destination.title.toUpperCase()}`
-                    : "CREATE A LIST TO GET STARTED"}
-                  <span>COMMAS ADD MULTIPLE</span>
-                </div>
+                {destination && selected === "all" && (
+                  <p className="entry-caption">To {destination.title}</p>
+                )}
                 {view === "todo" && (
                   <div className="filter" aria-label="Task date filter">
                     {[
@@ -1235,8 +1230,9 @@ export function App() {
                   if (queue.current?.dirty && !(await pushChanges())) return;
                   setImportOpen(true);
                 }}
+                aria-label="Import list"
               >
-                Import list
+                Import
               </Button>
               <Button variant="ghost" onClick={() => downloadWorkspace(state)}>
                 {" "}

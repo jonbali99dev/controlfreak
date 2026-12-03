@@ -208,7 +208,6 @@ export function TaskTree({
               }
             >
               <ChevronRight size={15} className={closed ? "" : "expanded"} />
-              <span>{children.length}</span>
             </button>
           )}
           {target && (

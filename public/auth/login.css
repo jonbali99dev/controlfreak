@@ -1,7 +1,7 @@
 :root {
-  font-family: system-ui, sans-serif;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   color: #e9e7e2;
-  background: #191919;
+  background: #0b0b0b;
   color-scheme: dark;
 }
 * {
@@ -14,7 +14,7 @@ body {
 main {
   max-width: 440px;
   margin: 5vh auto;
-  border: 3px solid;
+  border: 1px solid;
   padding: 24px;
 }
 h1 {
@@ -30,14 +30,14 @@ input:not([type="checkbox"]) {
   width: 100%;
   font: inherit;
   min-height: 44px;
-  border: 2px solid;
+  border: 1px solid;
   padding: 10px;
   margin-block: 12px;
   overflow-wrap: anywhere;
 }
 button {
   background: #e9e7e2;
-  color: #191919;
+  color: #0b0b0b;
   cursor: pointer;
 }
 button:disabled {
@@ -79,7 +79,15 @@ main {
   border-radius: 0;
 }
 input:not([type="checkbox"]) {
-  background: #242424;
+  background: #111111;
   color: #e9e7e2;
   font-size: 16px;
+}
+
+h1 {
+  font-weight: 700;
+  text-transform: uppercase;
+}
+button {
+  font-weight: 700;
 }

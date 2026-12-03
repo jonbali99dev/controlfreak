@@ -4,7 +4,9 @@ This is the persistent reference for future interface work, based on the owner's
 
 ## Visual language
 
-Keep the **brutalist, blocky aesthetic**: square corners, flat monochrome blocks, strong lines, compact headings, plainly visible input borders, and direct functional labels. Use charcoal `#191919` and off-white `#e9e7e2` to reduce glare. Use neutral greys for secondary text and borders. Avoid rounded pills, soft floating cards, gradients, blurred glass, ornamental logos and motivational copy. A hard offset shadow is acceptable on dialogs/menus. Reserve red for pending Push changes.
+Keep the **brutalist, blocky aesthetic**: square corners, flat monochrome blocks, high-contrast 1px rules, compact bold headings, plainly visible input borders, and direct functional labels. Use near-black `#0b0b0b` and off-white `#e9e7e2` to reduce glare. Use neutral greys for secondary text and borders. Avoid rounded pills, soft floating cards, gradients, blurred glass, ornamental logos and motivational copy. A hard offset shadow is acceptable on dialogs/menus. Reserve red for pending Push changes.
+
+Use the system monospace stack (`SFMono-Regular`, Consolas, Liberation Mono, monospace) for an industrial, bold typographic voice without external font downloads. Titles and actions use strong weights. Remove redundant microcopy and decorative counts; useful labels, dates and supporting text must remain readable (at least 13px, normally 14px or larger), even in Compact mode. Keep input text at least 16px. Use thin bright rules rather than thick or low-contrast borders.
 
 The brand is plain `controlfreak` text at the top left and links to `/`. Push changes sits directly beside the account icon at the top right. Account controls include text size, idle-save preference, backup/discard and sign-out with confirmation. Keep all existing authentication and draft-preservation behavior.
 
