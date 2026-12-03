@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-03T02:03:50.896Z",
+  "checkedAt": "2026-12-03T02:26:52.632Z",
   "base": "https://controlfreak-preview.jonbali99dev.workers.dev",
   "checks": [
     {
@@ -27,13 +27,13 @@
       "pass": true
     },
     {
-      "path": "/assets/index-CkZ7OzHn.js",
+      "path": "/assets/index-C_VvifaJ.js",
       "status": 401,
       "expected": 401,
       "pass": true
     },
     {
-      "path": "/assets/index-Ctbo2hfA.css",
+      "path": "/assets/index-DRnN0KiN.css",
       "status": 401,
       "expected": 401,
       "pass": true
