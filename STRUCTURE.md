@@ -31,6 +31,13 @@ Production and the previous app have independent databases. Use the production h
 
 `src/worker/mcp.ts` owns discovery, OAuth consent and MCP transport. OAuth uses PKCE S256 and one exact allowed callback. KV holds OAuth provider state. D1 holds revocable grants tied to the current owner auth version. `src/worker/mcp-actions.ts` applies the grant to each tool. Writes are limited to 10 attempts per connection per minute. The server makes no inference calls and requires no AI API billing. Gemini and Claude would need separate client compatibility and callback checks.
 
+### When ChatGPT can read but cannot write
+
+Controlfreak's OAuth grant and ChatGPT's enabled tools are separate. A full OAuth grant includes `lists:append` and `workspace:manage`. If those are already present, repeating consent does not update ChatGPT's saved tool list.
+
+- In a Business or Enterprise/Edu workspace, refresh the existing app's tools in workspace settings. Where tool controls are available, enable `append_items` and `workspace_apply`, then select the app again in a new regular ChatGPT web chat to test a write.
+- ChatGPT Pro custom MCP connections support read and fetch. Deep Research and company knowledge are also read-only for custom MCP. Use the signed-in Controlfreak app or its reviewed paste import to save changes from those sessions. See [OpenAI's custom MCP guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
+
 ### Workspace tools and compatibility
 
 - `workspace_read` version 1 returns up to 10 records of one entity type per page, including IDs, revisions and archive timestamps. It can filter by exact record ID, project ID for lists and chats, or list ID for items. Project records include title, code, goal, stack, repository, deployment, handoff, activity, colour and position. Read lists, items and chats for the related records.
