@@ -13,11 +13,15 @@ import type { Env } from "./index";
 import {
   appendItems,
   appendSchema,
+  applyWorkspaceBatch,
   grantSchema,
   listIdSchema,
   listItems,
   listTargets,
   mcpScopes,
+  readWorkspaceRecords,
+  workspaceApplySchema,
+  workspaceReadSchema,
 } from "./mcp-actions";
 import { isActiveConnection } from "./mcp-grants";
 import { authSettings, passkeyAuthVersion } from "./passkeys";
@@ -164,6 +168,7 @@ async function consent(
     listIsVisible(state, list.id),
   );
   const canAppend = authorization.scope.includes("lists:append");
+  const canManage = authorization.scope.includes("workspace:manage");
   if (request.method === "GET") {
     const choices = activeLists
       .map(
@@ -181,7 +186,7 @@ async function consent(
         escapeHtml(clientName) +
         ". Callback host: " +
         escapeHtml(callback.hostname) +
-        ".</p><p>This connection can read only the lists you select. Select up to 25.</p>" +
+        ".</p><p>For limited access, select up to 25 lists.</p>" +
         (choices
           ? '<form method="post">' +
             choices +
@@ -190,6 +195,9 @@ async function consent(
               : "") +
             '<p><button type="submit">Allow access</button></p></form>'
           : "<p>Create a list in Controlfreak before connecting.</p>") +
+        (canManage
+          ? '<form method="post"><p>Full access allows this connection to read and edit all current and future projects, chats, lists and items, including archived records. It can reorganize and archive workspace data.</p><p><button type="submit" name="access" value="workspace">Allow full workspace access</button></p></form>'
+          : "") +
         '<p><a href="' +
         connectionsPath +
         '">Manage connections</a></p>',
@@ -197,14 +205,20 @@ async function consent(
     );
   }
   const fields = new URLSearchParams(await request.text());
-  const listIds = [...new Set(fields.getAll("list"))];
+  const fullAccess = fields.get("access") === "workspace";
+  if (fullAccess && !canManage)
+    return plain("Full workspace access was not requested", 400);
+  const listIds = fullAccess ? [] : [...new Set(fields.getAll("list"))];
   const grant = grantSchema.safeParse({
     id: crypto.randomUUID(),
     listIds,
-    scopes:
-      canAppend && fields.get("append") === "yes"
-        ? [...mcpScopes]
-        : ["lists:read"],
+    scopes: [
+      "lists:read",
+      ...(canAppend && (fullAccess || fields.get("append") === "yes")
+        ? ["lists:append"]
+        : []),
+      ...(fullAccess ? ["workspace:manage"] : []),
+    ],
   });
   if (
     !grant.success ||
@@ -290,6 +304,9 @@ async function toolResult<T extends Record<string, unknown>>(
   } catch (error) {
     const data = {
       code: error instanceof ActionError ? error.code : "INTERNAL_ERROR",
+      ...(error instanceof ActionError && error.operationIndex !== undefined
+        ? { operationIndex: error.operationIndex }
+        : {}),
     };
     return {
       isError: true,
@@ -368,6 +385,35 @@ async function serveMcp(
         _meta: scopeMeta("lists:append"),
       },
       (input) => toolResult(() => appendItems(env.DB, grant, input)),
+    );
+  }
+  if (grant.scopes.includes("workspace:manage")) {
+    server.registerTool(
+      "workspace_read",
+      {
+        description:
+          "Read Controlfreak projects, attached lists, items or confirmed chat links, including archives. Use IDs and revisions from these records when editing. Follow nextOffset for additional pages.",
+        inputSchema: workspaceReadSchema,
+        annotations: { readOnlyHint: true, openWorldHint: false },
+        _meta: scopeMeta("workspace:manage"),
+      },
+      (input) => toolResult(() => readWorkspaceRecords(env.DB, grant, input)),
+    );
+    server.registerTool(
+      "workspace_apply",
+      {
+        description:
+          "Save an explicitly requested Controlfreak change. Use version 1 and up to 25 ordered create, update, archive or restore operations. Supply stable IDs, the latest expectedRevision for existing records, and only changed fields on updates. Use real chat URLs the user has confirmed. Reuse the same requestId with the same payload on exact retries.",
+        inputSchema: workspaceApplySchema,
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: true,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+        _meta: scopeMeta("workspace:manage"),
+      },
+      (input) => toolResult(() => applyWorkspaceBatch(env.DB, grant, input)),
     );
   }
   const transport = new WebStandardStreamableHTTPServerTransport({

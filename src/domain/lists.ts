@@ -95,26 +95,35 @@ const fields = {
     })
     .strict(),
 };
-const opSchemas = Object.entries(fields).flatMap(([entity, schema]) => [
-  z.object({ op: z.literal(`${entity}.create`), id, data: schema }).strict(),
-  z
-    .object({
+const opSchemas = Object.entries(fields).flatMap(([entity, schema]) => {
+  // Defaults belong to record creation, not to the wire payload or a patch.
+  const input = z.strictObject(
+    Object.fromEntries(
+      Object.entries(schema.shape).map(([key, field]) => [
+        key,
+        field instanceof z.ZodDefault
+          ? z.optional(field.removeDefault())
+          : field,
+      ]),
+    ),
+  );
+  return [
+    z.strictObject({ op: z.literal(`${entity}.create`), id, data: input }),
+    z.strictObject({
       op: z.literal(`${entity}.update`),
       id,
       expectedRevision: z.number().int().positive(),
-      data: schema.partial(),
-    })
-    .strict(),
-  ...["archive", "restore"].map((action) =>
-    z
-      .object({
+      data: input.partial(),
+    }),
+    ...["archive", "restore"].map((action) =>
+      z.strictObject({
         op: z.literal(`${entity}.${action}`),
         id,
         expectedRevision: z.number().int().positive(),
-      })
-      .strict(),
-  ),
-]);
+      }),
+    ),
+  ];
+});
 export const batchSchema = z
   .object({
     version: z.literal(1),
