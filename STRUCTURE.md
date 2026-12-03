@@ -60,7 +60,9 @@ Use `docs/handoffs/project-port-pilot.md` and the [Cloud Handbook project regist
 
 ## Release and recovery
 
-The current consent fix is Worker version `b9c41f79-3561-4e0c-a8e1-57a47e3f1fb2` in deployment `e070f632-63c0-4ee5-a8a0-05bb0cbb8178` from commit `ba46cb2`. It makes the full workspace choice visible even when ChatGPT requests only its initial read scope.
+The reviewed inbox runs on Worker version `f1062e22-3c2d-43dc-a0e3-742a3a881a01` in deployment `9d61a24e-d462-47b1-86ea-6ebd18a5580e` from commit `667d5ff` ([PR #10](https://github.com/jonbali99dev/controlfreak/pull/10)). Its migration ran only against the dedicated inbox D1.
+
+The consent fix is Worker version `b9c41f79-3561-4e0c-a8e1-57a47e3f1fb2` in deployment `e070f632-63c0-4ee5-a8a0-05bb0cbb8178` from commit `ba46cb2`. It makes the full workspace choice visible even when ChatGPT requests only its initial read scope.
 
 The first full-access MCP release used Worker version `6beea4d3-7611-4a3c-8103-6734a332279c` in deployment `bdfed376-91d2-44c7-83d7-4e0c47126137` from commit `6e60f81` ([PR #9](https://github.com/jonbali99dev/controlfreak/pull/9)). It uses the existing production D1 and OAuth KV bindings and has no database migration.
 
