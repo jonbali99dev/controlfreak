@@ -18,7 +18,6 @@ import {
   ShoppingBag,
   SlidersHorizontal,
   X,
-  Home,
   UserRound,
   Bell,
   Upload,
@@ -40,6 +39,8 @@ import {
   visibleItems,
 } from "../domain/selectors";
 import { DraftQueue } from "./lib/drafts";
+import { flushSync } from "react-dom";
+import { InlineTask } from "./components/InlineTask";
 import { TaskTree } from "./components/TaskTree";
 import { Button } from "./components/ui/button";
 import { ImportDialog } from "./import/ImportDialog";
@@ -75,6 +76,23 @@ export function App() {
   const [dirty, setDirty] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [controls, setControls] = useState(false);
+  const [textSize, setTextSize] = useState(() => {
+    try {
+      const saved = localStorage.getItem("cf-text-size");
+      return saved === "compact" || saved === "large" ? saved : "comfortable";
+    } catch {
+      return "comfortable";
+    }
+  });
+  useEffect(() => {
+    document.documentElement.dataset.textSize = textSize;
+  }, [textSize]);
+  const [inlineTask, setInlineTask] = useState<{
+    listId: string;
+    parentId: string | null;
+    title: string;
+  } | null>(null);
+  const inlineInput = useRef<HTMLInputElement>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [autoPush, setAutoPush] = useState(
     () => sessionStorage.getItem("cf-auto-push") !== "off",
@@ -126,7 +144,7 @@ export function App() {
         "Tab storage is unavailable. Keep this tab open until changes are pushed.",
       );
     }
-  }, []);
+  }, [setError]);
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current;
     try {
@@ -165,7 +183,7 @@ export function App() {
       if (sequence === loadSequence.current)
         setError("Connection unavailable. Your unsaved draft is still here.");
     }
-  }, []);
+  }, [setError]);
   useEffect(() => {
     try {
       const stored = sessionStorage.getItem("cf-draft-v1");
@@ -210,7 +228,7 @@ export function App() {
     const element = document.createElement("link");
     element.rel = "manifest";
     element.crossOrigin = "use-credentials";
-    element.href = `/manifests/${view === "home" ? "todo" : view}.webmanifest`;
+    element.href = `/manifests/${view}.webmanifest`;
     document.head.appendChild(element);
     document.title = `${labels[view]} · Controlfreak`;
     return () => {
@@ -334,7 +352,7 @@ export function App() {
         return false;
       }
     },
-    [persist],
+    [persist, setError],
   );
   const change = (
     entity: Entity,
@@ -412,6 +430,28 @@ export function App() {
   const counts = useMemo(() => dueCounts(state, today), [state, today]);
   const dueCount = (list?: List) =>
     list ? counts.byList.get(list.id) || 0 : counts.all;
+  const overviewItems = useMemo(() => {
+    const items = visibleItems(state);
+    const byId = new Map(items.map((item) => [item.id, item]));
+    const due = new Set(
+      items
+        .filter(
+          (item) =>
+            !item.completed &&
+            (item.urgent || (item.dueDate && item.dueDate <= today)),
+        )
+        .map((item) => item.id),
+    );
+    return items.filter((item) => {
+      if (item.completed) return false;
+      let current: Item | undefined = item;
+      while (current) {
+        if (due.has(current.id)) return true;
+        current = current.parentId ? byId.get(current.parentId) : undefined;
+      }
+      return false;
+    });
+  }, [state, today]);
   const destination = actualSelected || activeLists.find((x) => !x.parentId);
   async function addQuick(event: FormEvent) {
     event.preventDefault();
@@ -438,64 +478,122 @@ export function App() {
     );
     if (ok) setQuick("");
   }
-  const addToList = (list: List, parentId: string | null = null) =>
-    setEditor({
-      entity: "items",
-      defaults: { listId: list.id, parentId },
+  const addToList = (list: List, parentId: string | null = null) => {
+    flushSync(() => {
+      setInlineTask({ listId: list.id, parentId, title: "" });
+      setFilter("all");
     });
-  const taskTree = (items: Item[]) => (
-    <TaskTree
-      items={items}
-      lists={state.lists}
-      today={today}
-      onEdit={(item) => setEditor({ entity: "items", record: item })}
-      onComplete={(item) => void completeItem(item)}
-      onDrop={async (source, target, mode) => {
-        if (source.listId !== target.listId) {
-          setError(
-            "Drag within a list. Use the task card to move to another list.",
+    inlineInput.current?.focus();
+    inlineInput.current?.scrollIntoView({ block: "nearest" });
+  };
+  const inlineEntry = (listId?: string) =>
+    inlineTask && inlineTask.listId === listId ? (
+      <InlineTask
+        title={inlineTask.title}
+        inputRef={inlineInput}
+        parentTitle={
+          state.items.find((item) => item.id === inlineTask.parentId)?.title
+        }
+        onChange={(title) =>
+          setInlineTask((current) => (current ? { ...current, title } : null))
+        }
+        onCancel={() => setInlineTask(null)}
+        onSave={async (event) => {
+          event.preventDefault();
+          if (!inlineTask.title.trim()) return;
+          if (
+            await mutate([
+              {
+                op: "items.create",
+                id: newId(),
+                data: {
+                  title: inlineTask.title.trim(),
+                  listId: inlineTask.listId,
+                  parentId: inlineTask.parentId,
+                  position: state.items.length,
+                },
+              },
+            ])
+          ) {
+            setInlineTask((current) =>
+              current ? { ...current, title: "" } : null,
+            );
+            inlineInput.current?.focus();
+          }
+        }}
+      />
+    ) : null;
+  const taskTree = (items: Item[], listId?: string) => (
+    <>
+      {inlineEntry(
+        listId ??
+          (inlineTask &&
+          (items.some((item) => item.listId === inlineTask.listId) ||
+            (view === "projects" &&
+              activeLists.some(
+                (list) =>
+                  list.id === inlineTask.listId &&
+                  list.projectId === project?.id,
+              )))
+            ? inlineTask.listId
+            : undefined),
+      )}
+      <TaskTree
+        items={items}
+        lists={state.lists}
+        today={today}
+        onEdit={(item) => setEditor({ entity: "items", record: item })}
+        onComplete={(item) => void completeItem(item)}
+        onDrop={async (source, target, mode) => {
+          if (source.listId !== target.listId) {
+            setError(
+              "Drag within a list. Use the task card to move to another list.",
+            );
+            return;
+          }
+          const parentId = mode === "nest" ? target.id : target.parentId;
+          if (
+            parentId === source.id ||
+            (parentId && isDescendant(state.items, parentId, source.id))
+          ) {
+            setError("A task cannot be nested inside its own subtasks.");
+            return;
+          }
+          const siblings = sort(
+            state.items.filter(
+              (x) =>
+                x.listId === source.listId &&
+                x.parentId === parentId &&
+                x.id !== source.id &&
+                !x.archivedAt,
+            ),
           );
-          return;
-        }
-        const parentId = mode === "nest" ? target.id : target.parentId;
-        if (
-          parentId === source.id ||
-          (parentId && isDescendant(state.items, parentId, source.id))
-        ) {
-          setError("A task cannot be nested inside its own subtasks.");
-          return;
-        }
-        const siblings = sort(
-          state.items.filter(
-            (x) =>
-              x.listId === source.listId &&
-              x.parentId === parentId &&
-              x.id !== source.id &&
-              !x.archivedAt,
-          ),
-        );
-        const index =
-          mode === "nest"
-            ? siblings.length
-            : siblings.findIndex((x) => x.id === target.id) +
-              (mode === "after" ? 1 : 0);
-        siblings.splice(Math.max(0, index), 0, source);
-        await mutate(
-          siblings.map((item, position) => ({
-            op: "items.update",
-            id: item.id,
-            expectedRevision: item.revision,
-            data: { position, ...(item.id === source.id ? { parentId } : {}) },
-          })),
-        );
-      }}
-    />
+          const index =
+            mode === "nest"
+              ? siblings.length
+              : siblings.findIndex((x) => x.id === target.id) +
+                (mode === "after" ? 1 : 0);
+          siblings.splice(Math.max(0, index), 0, source);
+          await mutate(
+            siblings.map((item, position) => ({
+              op: "items.update",
+              id: item.id,
+              expectedRevision: item.revision,
+              data: {
+                position,
+                ...(item.id === source.id ? { parentId } : {}),
+              },
+            })),
+          );
+        }}
+      />
+    </>
   );
   const selectedLists = actualSelected
     ? activeLists.filter((x) => x.parentId === actualSelected.id)
     : [];
   return (
-    <div className="shell">
+    <div className={`shell ${view === "home" ? "home-shell" : ""}`}>
       <header className="brand">
         <a
           href="/"
@@ -506,38 +604,48 @@ export function App() {
         >
           controlfreak
         </a>
-        <div className="account">
+        <div className="header-controls">
           <Button
-            variant="ghost"
-            size="icon"
-            aria-label="User menu"
-            aria-expanded={accountOpen}
-            onClick={() => setAccountOpen(!accountOpen)}
+            className={`push-changes ${dirty ? "dirty" : ""}`}
+            disabled={!dirty || busy || expired}
+            onClick={() => void pushChanges()}
           >
-            <UserRound size={21} />
+            <Upload size={16} />
+            {busy ? "Pushing…" : "Push changes"}
           </Button>
-          {accountOpen && (
-            <div className="account-menu">
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setControls(true);
-                  setAccountOpen(false);
-                }}
-              >
-                Controls
-              </Button>
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setConfirmLogout(true);
-                  setAccountOpen(false);
-                }}
-              >
-                Sign out
-              </Button>
-            </div>
-          )}
+          <div className="account">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="User menu"
+              aria-expanded={accountOpen}
+              onClick={() => setAccountOpen(!accountOpen)}
+            >
+              <UserRound size={21} />
+            </Button>
+            {accountOpen && (
+              <div className="account-menu">
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setControls(true);
+                    setAccountOpen(false);
+                  }}
+                >
+                  Controls
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setConfirmLogout(true);
+                    setAccountOpen(false);
+                  }}
+                >
+                  Sign out
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
       {importOpen && (
@@ -652,13 +760,7 @@ export function App() {
                 <div className="section-label">
                   <h2>Today & urgent</h2>
                 </div>
-                {taskTree(
-                  visibleItems(state).filter(
-                    (item) =>
-                      !item.completed &&
-                      (item.urgent || (item.dueDate && item.dueDate <= today)),
-                  ),
-                )}
+                {taskTree(overviewItems)}
                 {!visibleItems(state).some(
                   (item) =>
                     !item.completed &&
@@ -1107,9 +1209,8 @@ export function App() {
                               </Button>
                             </div>
                           </div>
-                          {items.length ? (
-                            taskTree(items)
-                          ) : (
+                          {taskTree(items, list.id)}
+                          {!items.length && inlineTask?.listId !== list.id && (
                             <p className="group-empty">No items.</p>
                           )}
                         </section>
@@ -1145,41 +1246,54 @@ export function App() {
           </>
         )}
       </main>
-      <nav className="bottom-nav" aria-label="Main navigation">
-        {(
-          [
-            ["home", Home],
-            ["todo", LayoutList],
-            ["projects", Folder],
-            ["shopping", ShoppingBag],
-          ] as const
-        ).map(([next, Icon]) => (
-          <a
-            href={next === "home" ? "/" : `/${next}`}
-            key={next}
-            aria-current={view === next ? "page" : undefined}
-            onClick={(e) => {
-              e.preventDefault();
-              navigate(next);
-            }}
-          >
-            <Icon size={20} />
-            <span>{labels[next]}</span>
-            {next === "todo" && dueCount() > 0 && <b>{dueCount()}</b>}
-          </a>
-        ))}
-      </nav>
-      <Button
-        className={`push-changes ${dirty ? "dirty" : ""}`}
-        disabled={!dirty || busy || expired}
-        onClick={() => void pushChanges()}
-      >
-        <Upload size={16} />
-        {busy ? "Pushing…" : "Push changes"}
-      </Button>
+      {view !== "home" && (
+        <nav className="bottom-nav" aria-label="Main navigation">
+          {(
+            [
+              ["todo", LayoutList],
+              ["projects", Folder],
+              ["shopping", ShoppingBag],
+            ] as const
+          ).map(([next, Icon]) => (
+            <a
+              href={`/${next}`}
+              key={next}
+              aria-current={view === next ? "page" : undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                navigate(next);
+              }}
+            >
+              <Icon size={20} />
+              <span>{labels[next]}</span>
+              {next === "todo" && dueCount() > 0 && <b>{dueCount()}</b>}
+            </a>
+          ))}
+        </nav>
+      )}
       {controls && (
         <Dialog title="Controls" onClose={() => setControls(false)}>
           <div className="editor-form">
+            <label>
+              Text size
+              <select
+                aria-label="Text size"
+                value={textSize}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setTextSize(value);
+                  try {
+                    localStorage.setItem("cf-text-size", value);
+                  } catch {
+                    /* Keep the current preference even if device storage is unavailable. */
+                  }
+                }}
+              >
+                <option value="compact">Compact</option>
+                <option value="comfortable">Comfortable</option>
+                <option value="large">Large</option>
+              </select>
+            </label>
             <label className="confirm">
               <input
                 type="checkbox"
@@ -1374,6 +1488,11 @@ function EditorForm({
       {label}
       <input
         type={type}
+        placeholder={
+          key === "title" && editor.entity === "items"
+            ? "Task title"
+            : undefined
+        }
         value={String(draft[key] ?? "")}
         maxLength={
           ["repo", "handoff", "deployment", "url"].includes(key)

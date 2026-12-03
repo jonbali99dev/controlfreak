@@ -45,3 +45,13 @@ Final sign-out review found dismissal could allow edits during pending logout; g
 Deployment readback confirms the original D1 binding and passkey settings, `raw_run_worker_first=true`, `serve_directly=false`, the selected hostname enabled and preview aliases disabled. No migration, data write, credential provisioning or session reset was performed by the release.
 
 [Live signed-out checks](interface-live-verification.json): 16 passed, 0 failed. Private API, index, manifests and new app JS/CSS remain 401; page navigation redirects to sign-in; only auth resources are public; signed-out writes are denied and cross-origin logout is 403. Owner-authenticated hosted use and actual iPhone rendering remain the owner's acceptance checks.
+
+## Owner refinements
+
+The canonical [interface design reference](../interface-design.md), linked from `AGENTS.md`, now records the square brutalist aesthetic for future work. Sync moved beside the account icon; `/` is a standalone overview with a root-start manifest and no bottom navigation. Segment pages keep only To Do, Projects and Shopping. Inputs/cards/menus/buttons are square, the login page uses the same charcoal/off-white palette, footer utilities are smaller with additional separation, and text defaults to Comfortable with device-persisted Compact/Large options in Controls.
+
+List + buttons now open a focused, visibly bordered inline title row rather than details. Enter/check adds a task and leaves the blank row ready; Escape/cancel closes it. Adding a subtask from Today or any project list preserves the parent edit and opens the inline row for the correct list. The overview includes unfinished descendants of due/urgent parents so newly added subtasks remain visible in their context.
+
+Explicit drop gaps reorder siblings immediately; every row hit nests instead. Keyboard ordering and collapse behavior remain supported. All item/order mutations continue through the existing queue/API; no SQL or auth schema change.
+
+Verification: lint, TypeScript and 49 Worker/unit tests passed; full browser suite passed 32 tests. Reproductions for missing overview/secondary-list subtask inputs and row-edge nesting failed before their fixes and passed afterward. After matching the login palette, the final build and 4 focused overview/text-size/passkey flows passed, including Large text at 320px. Physical iPhone keyboard behavior remains a device acceptance check.

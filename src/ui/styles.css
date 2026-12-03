@@ -1369,3 +1369,255 @@ textarea,
 .page-footer .button {
   padding-inline: 9px;
 }
+
+/* Product direction: square, flat, monochrome blocks. See docs/interface-design.md. */
+:root {
+  --body-text: 16px;
+  --task-text: 16px;
+  --secondary-text: 13px;
+  --control-text: 14px;
+  --page-title: 24px;
+  font-size: var(--body-text);
+}
+:root[data-text-size="compact"] {
+  --body-text: 14px;
+  --task-text: 14px;
+  --secondary-text: 12px;
+  --control-text: 12px;
+  --page-title: 23px;
+}
+:root[data-text-size="large"] {
+  --body-text: 18px;
+  --task-text: 18px;
+  --secondary-text: 15px;
+  --control-text: 16px;
+  --page-title: 26px;
+}
+.button,
+.quick-entry,
+.notification-box,
+.account-menu,
+.checkbox-face,
+.dialog,
+.editor-form input:not([type="checkbox"]),
+.editor-form select,
+.editor-form textarea,
+.overview-links button,
+.urgent,
+.drop-nest,
+.drop-label,
+.error,
+.bottom-nav b,
+.push-changes,
+.inline-task input {
+  border-radius: 0;
+}
+.header-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.header-controls .push-changes {
+  position: static;
+  min-height: 36px;
+  padding: 6px 9px;
+  font-size: 11px;
+  box-shadow: none;
+  flex-shrink: 0;
+}
+.brand > a {
+  white-space: nowrap;
+}
+.account-menu {
+  box-shadow: 4px 4px 0 #000;
+}
+.dialog {
+  box-shadow: 8px 8px 0 #000;
+}
+.dialog-overlay {
+  backdrop-filter: none;
+}
+h1 {
+  font-size: var(--page-title);
+}
+.button {
+  font-size: var(--control-text);
+}
+.item-title > span {
+  font-size: var(--task-text);
+}
+.item-title > small,
+.helper,
+.group-empty,
+.overview-date,
+.overview-summary span,
+.overview-links button,
+.metadata dd {
+  font-size: var(--secondary-text);
+}
+.task-date time,
+.tabs > button,
+.section-label h2,
+.section-label h3,
+.project-list,
+.chat-row > a {
+  font-size: var(--control-text);
+}
+.dialog h2 {
+  font-size: var(--task-text);
+}
+.editor-form label {
+  font-size: var(--secondary-text);
+}
+.editor-form .card-title label {
+  font-size: var(--secondary-text);
+  gap: 8px;
+}
+.editor-form .card-title input {
+  background: #191919;
+  border: 1px solid #85827c;
+  padding: 12px;
+  font-size: max(20px, var(--task-text));
+  font-weight: 600;
+}
+.editor-form input::placeholder,
+.inline-task input::placeholder {
+  color: #92908a;
+  opacity: 1;
+}
+.shell {
+  padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px));
+}
+.home-shell {
+  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+}
+.home-shell main {
+  min-height: calc(100dvh - 84px);
+}
+.page-footer {
+  padding-top: 56px;
+  padding-bottom: 24px;
+  border-top: 0;
+  justify-content: flex-start;
+  gap: 4px;
+}
+.page-footer .button {
+  font-size: 11px;
+  min-height: 44px;
+  padding: 6px 9px;
+  color: var(--muted);
+}
+.page-footer .button svg {
+  width: 13px;
+  height: 13px;
+}
+.inline-task {
+  display: flex;
+  align-items: end;
+  gap: 5px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.inline-task-label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  font-size: var(--secondary-text);
+  color: var(--muted);
+}
+.inline-task input {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 10px;
+  border: 1px solid #85827c;
+  background: #242424;
+  color: var(--ink);
+  font: inherit;
+  font-size: max(16px, var(--task-text));
+}
+.task-drop-gap {
+  height: 8px;
+  position: relative;
+}
+.task-drop-gap::after {
+  content: "";
+  position: absolute;
+  inset: 3px 0;
+  pointer-events: none;
+}
+.task-drop-gap.active::after {
+  background: var(--ink);
+}
+.task-node > .task-drop-gap:last-child {
+  height: 4px;
+}
+.task-node > .task-drop-gap:last-child::after {
+  inset: 1px 0;
+}
+@media (max-width: 560px) {
+  .shell {
+    padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px));
+  }
+  .home-shell {
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+  .brand > a {
+    font-size: 18px;
+  }
+  .header-controls {
+    gap: 4px;
+  }
+  .bottom-nav > a {
+    font-size: var(--secondary-text);
+  }
+}
+.entry-caption {
+  flex-wrap: wrap;
+  font-size: var(--secondary-text);
+  letter-spacing: 0;
+}
+.entry-caption > span {
+  white-space: normal;
+}
+.notification-box,
+.tab-count {
+  font-size: var(--secondary-text);
+}
+.editor-form .confirm {
+  font-size: var(--control-text);
+}
+.metadata dt {
+  font-size: max(11px, calc(var(--secondary-text) - 2px));
+}
+.urgent {
+  font-size: max(10px, calc(var(--secondary-text) - 2px));
+}
+.overview-links {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.overview-links button {
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: var(--control-text);
+}
+.entry-caption {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.section-label h2,
+.section-label h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.section-actions {
+  flex-shrink: 0;
+}
+.list-tools > strong {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}

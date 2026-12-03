@@ -52,6 +52,11 @@ export function TaskTree({
     return (
       <div className="task-node" key={item.id}>
         <div
+          data-drop-before={item.id}
+          className={`task-drop-gap ${target && drag.mode === "before" ? "active" : ""}`}
+          aria-hidden="true"
+        />
+        <div
           data-task-id={item.id}
           className={`item-row ${item.completed ? "is-complete" : ""} ${target ? `drop-${drag.mode}` : ""} ${drag?.source.id === item.id ? "dragging" : ""}`}
           style={{ paddingLeft: Math.min(depth, 4) * 16 }}
@@ -67,20 +72,36 @@ export function TaskTree({
             }}
             onPointerMove={(event) => {
               if (dragRef.current?.source.id !== item.id) return;
-              const row = document
-                .elementFromPoint(event.clientX, event.clientY)
-                ?.closest<HTMLElement>("[data-task-id]");
+              const element = document.elementFromPoint(
+                event.clientX,
+                event.clientY,
+              );
+              const gap = element?.closest<HTMLElement>(
+                "[data-drop-before], [data-drop-after]",
+              );
+              if (gap) {
+                const target = ordered.find(
+                  (task) =>
+                    task.id ===
+                    (gap.dataset.dropBefore || gap.dataset.dropAfter),
+                );
+                if (target)
+                  update({
+                    source: item,
+                    target,
+                    mode: gap.dataset.dropBefore ? "before" : "after",
+                  });
+                return;
+              }
+              const row = element?.closest<HTMLElement>("[data-task-id]");
               const target = ordered.find(
                 (task) => task.id === row?.dataset.taskId,
               );
               if (!row || !target) return;
-              const rect = row.getBoundingClientRect();
-              const offset = (event.clientY - rect.top) / rect.height;
               update({
                 source: item,
                 target,
-                mode:
-                  offset < 0.25 ? "before" : offset > 0.75 ? "after" : "nest",
+                mode: "nest",
               });
             }}
             onPointerUp={finish}
@@ -197,6 +218,11 @@ export function TaskTree({
           )}
         </div>
         {!closed && children.map((child) => render(child, depth + 1))}
+        <div
+          data-drop-after={item.id}
+          className={`task-drop-gap ${target && drag.mode === "after" ? "active" : ""}`}
+          aria-hidden="true"
+        />
       </div>
     );
   };

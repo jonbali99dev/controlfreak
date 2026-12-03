@@ -2,6 +2,7 @@
 
 Private phone-first task, project, and shopping lists. ChatGPT and Dot are the intended day-to-day assistants. Codex is for building and maintaining the project.
 
+- [Interface design reference](docs/interface-design.md)
 - [Interface restructure and saving behavior](docs/handoffs/interface-restructure.md)
 - [Product brief and decisions](docs/product-brief.md)
 - [Development plan and acceptance checks](docs/superpowers/plans/2026-12-03-controlfreak.md)

@@ -117,9 +117,13 @@ test("manually edits project metadata, confirmed chats and activity", async ({
   await expect(
     page.getByRole("link", { name: "ctrl_Build mobile lists" }),
   ).toHaveAttribute("href", "https://chatgpt.com/c/synthetic-test");
-  await page.getByRole("button", {name:"Add project task",exact:true}).click();
-  await expect(page.getByRole("dialog",{name:"New list",exact:true})).toBeVisible();
-  await page.getByRole("button",{name:"Cancel",exact:true}).click();
+  await page
+    .getByRole("button", { name: "Add project task", exact: true })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "New list", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.screenshot({
     path: "test-results/projects-phone.png",
     fullPage: true,
@@ -537,8 +541,15 @@ test("edits task cards, adds subtasks and fits the date field on narrow phones",
     .getByLabel("Name", { exact: true })
     .fill("Saved while adding child");
   await page.getByRole("button", { name: "Add subtask", exact: true }).click();
-  await page.getByLabel("Name", { exact: true }).fill("Child card");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page
+    .getByRole("textbox", { name: "New task title", exact: true })
+    .fill("Child card");
+  await page
+    .getByRole("button", { name: "Save new task", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Cancel new task", exact: true })
+    .click();
   await expect(
     page.getByRole("button", {
       name: "Collapse Saved while adding child",
@@ -698,4 +709,234 @@ test("keyboard dragging skips collapsed descendants", async ({ page }) => {
     "Visible sibling",
     "Visible parent",
   ]);
+});
+
+test("opens a standalone overview with header sync and persistent text controls", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("navigation", { name: "Main navigation" }),
+  ).toHaveCount(0);
+  await expect(
+    page
+      .locator(".brand")
+      .getByRole("button", { name: "Push changes", exact: true }),
+  ).toBeVisible();
+  const manifest = await page.evaluate(async () =>
+    (
+      await fetch(
+        document.querySelector<HTMLLinkElement>("link[rel=manifest]")!.href,
+      )
+    ).json(),
+  );
+  expect((manifest as { start_url: string }).start_url).toBe("/");
+  await page.getByRole("button", { name: "To Do", exact: true }).click();
+  await expect(page.getByRole("navigation").getByRole("link")).toHaveCount(3);
+  await expect(
+    page
+      .getByRole("navigation")
+      .getByRole("link", { name: "Today", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "User menu" }).click();
+  await page.getByRole("button", { name: "Controls", exact: true }).click();
+  await page.getByLabel("Text size", { exact: true }).selectOption("large");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-text-size", "large");
+  await page.setViewportSize({ width: 320, height: 740 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  expect(
+    await page
+      .locator(".quick-entry")
+      .evaluate((el) => getComputedStyle(el).borderRadius),
+  ).toBe("0px");
+});
+
+test("list plus opens a focused inline task title instead of a details card", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "inline-list",
+      data: { title: "Inline list", kind: "todo" },
+    },
+  ]);
+  await page.goto("/todo");
+  await page.getByRole("button", { name: /^Inline list/ }).click();
+  await page
+    .getByRole("button", { name: "Add item to Inline list", exact: true })
+    .click();
+  const title = page.getByRole("textbox", {
+    name: "New task title",
+    exact: true,
+  });
+  await expect(title).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await title.fill("Written inline");
+  await title.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Edit Written inline", exact: true }),
+  ).toBeVisible();
+  await expect(title).toHaveValue("");
+  await title.press("Escape");
+  await expect(title).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Edit Written inline", exact: true })
+    .click();
+  await expect(
+    page.getByPlaceholder("Task title", { exact: true }),
+  ).toHaveValue("Written inline");
+});
+
+test("dropping into the gap between tasks updates order without nesting", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "gap-list",
+      data: { title: "Gap list", kind: "todo" },
+    },
+    ...["First gap", "Second gap", "Third gap"].map((title, position) => ({
+      op: "items.create",
+      id: `gap-${position}`,
+      data: { title, listId: "gap-list", position },
+    })),
+  ]);
+  await page.goto("/todo");
+  await page.getByRole("button", { name: /^Gap list/ }).click();
+  const start = await page
+    .getByRole("button", { name: "Drag Third gap", exact: true })
+    .boundingBox();
+  const target = await page.locator('[data-drop-before="gap-1"]').boundingBox();
+  await page.mouse.move(
+    start!.x + start!.width / 2,
+    start!.y + start!.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    target!.x + target!.width / 2,
+    target!.y + target!.height / 2,
+    { steps: 6 },
+  );
+  await page.mouse.up();
+  await expect(page.locator(".task-tree .item-title>span")).toHaveText([
+    "First gap",
+    "Third gap",
+    "Second gap",
+  ]);
+  await push(page);
+  const rows = (await workspace(page)).items
+    .filter((item) => item.listId === "gap-list")
+    .sort((a, b) => a.position - b.position);
+  expect(rows.map((item) => item.title)).toEqual([
+    "First gap",
+    "Third gap",
+    "Second gap",
+  ]);
+  expect(rows.every((item) => !item.parentId)).toBe(true);
+});
+
+test("overview and secondary project lists expose inline subtask entry", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "projects.create",
+      id: "multi-project",
+      data: { title: "Multiple lists", code: "multi" },
+    },
+    {
+      op: "lists.create",
+      id: "multi-one",
+      data: {
+        title: "First project list",
+        kind: "todo",
+        projectId: "multi-project",
+      },
+    },
+    {
+      op: "lists.create",
+      id: "multi-two",
+      data: {
+        title: "Second project list",
+        kind: "todo",
+        projectId: "multi-project",
+      },
+    },
+    {
+      op: "items.create",
+      id: "multi-parent",
+      data: {
+        title: "Overview parent",
+        listId: "multi-two",
+        dueDate: "2026-12-03",
+        urgent: true,
+      },
+    },
+  ]);
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Edit Overview parent", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Add subtask", exact: true }).click();
+  const input = page.getByRole("textbox", {
+    name: "New task title",
+    exact: true,
+  });
+  await expect(input).toBeFocused();
+  await input.fill("Overview child");
+  await input.press("Enter");
+  await input.press("Escape");
+  await expect(
+    page.getByRole("button", { name: "Edit Overview child", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: /multi.*Multiple lists/ }).click();
+  await page
+    .getByRole("button", { name: "Edit Overview parent", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Add subtask", exact: true }).click();
+  await expect(input).toBeFocused();
+});
+
+test("dropping on the top of a task row nests rather than reordering", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "row-nest-list",
+      data: { title: "Row nest", kind: "todo" },
+    },
+    ...["Source row", "Target row"].map((title, position) => ({
+      op: "items.create",
+      id: `row-nest-${position}`,
+      data: { title, listId: "row-nest-list", position },
+    })),
+  ]);
+  await page.goto("/todo");
+  await page.getByRole("button", { name: /^Row nest/ }).click();
+  const start = await page
+    .getByRole("button", { name: "Drag Source row", exact: true })
+    .boundingBox();
+  const target = await page
+    .locator('[data-task-id="row-nest-1"]')
+    .boundingBox();
+  await page.mouse.move(
+    start!.x + start!.width / 2,
+    start!.y + start!.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(target!.x + target!.width / 2, target!.y + 5, {
+    steps: 5,
+  });
+  await page.mouse.up();
+  await expect(
+    page.getByRole("button", { name: "Collapse Target row", exact: true }),
+  ).toBeVisible();
 });

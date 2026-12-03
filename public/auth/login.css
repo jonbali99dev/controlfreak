@@ -1,8 +1,8 @@
 :root {
   font-family: system-ui, sans-serif;
-  color: #20221f;
-  background: #f4f3ed;
-  color-scheme: light;
+  color: #e9e7e2;
+  background: #191919;
+  color-scheme: dark;
 }
 * {
   box-sizing: border-box;
@@ -18,7 +18,7 @@ main {
   padding: 24px;
 }
 h1 {
-  font-size: 32px;
+  font-size: 24px;
   line-height: 1.1;
 }
 p {
@@ -36,8 +36,8 @@ input:not([type="checkbox"]) {
   overflow-wrap: anywhere;
 }
 button {
-  background: #20221f;
-  color: #fff;
+  background: #e9e7e2;
+  color: #191919;
   cursor: pointer;
 }
 button:disabled {
@@ -62,13 +62,24 @@ summary {
   padding-block: 12px;
 }
 #error {
-  color: #a02020;
+  color: #e9e7e2;
   overflow-wrap: anywhere;
 }
 :focus-visible {
-  outline: 3px solid #2455ee;
+  outline: 3px solid #e9e7e2;
   outline-offset: 3px;
 }
 [hidden] {
   display: none !important;
+}
+
+button,
+input,
+main {
+  border-radius: 0;
+}
+input:not([type="checkbox"]) {
+  background: #242424;
+  color: #e9e7e2;
+  font-size: 16px;
 }

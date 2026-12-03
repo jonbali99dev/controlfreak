@@ -1,0 +1,29 @@
+# Controlfreak interface direction
+
+This is the persistent reference for future interface work, based on the owner's refinements on 3 December 2026.
+
+## Visual language
+
+Keep the **brutalist, blocky aesthetic**: square corners, flat monochrome blocks, strong lines, compact headings, plainly visible input borders, and direct functional labels. Use charcoal `#191919` and off-white `#e9e7e2` to reduce glare. Use neutral greys for secondary text and borders. Avoid rounded pills, soft floating cards, gradients, blurred glass, ornamental logos and motivational copy. A hard offset shadow is acceptable on dialogs/menus. Reserve red for pending Push changes.
+
+The brand is plain `controlfreak` text at the top left and links to `/`. Push changes sits directly beside the account icon at the top right. Account controls include text size, idle-save preference, backup/discard and sign-out with confirmation. Keep all existing authentication and draft-preservation behavior.
+
+## Navigation
+
+`/` is a standalone daily overview with shortcuts to `/todo`, `/projects`, and `/shopping`. It has its own Home Screen manifest/start URL. Do not put Home/Today in the bottom navigation. The three segment pages share the bottom tab strip; the overview has no bottom strip. The brand provides access back to the overview.
+
+Use small, condensed titles at left with the due-notification box at right. Keep archive, backup and import as visually small footer utilities with generous separation from content and the bottom navigation. Keep adequate touch targets even when their visible text/icons are small.
+
+## Tasks and input
+
+A list-header `+` opens an inline blank task-title row and focuses its visible, bordered input within the tap event so mobile keyboards can open. It does not immediately open task details. Enter/check creates the task locally and leaves another blank row ready. Escape/cancel closes the row. Main quick entry retains comma-separated additions.
+
+Clicking an existing task opens its card editor; the title must clearly look like a text input. Show full descriptions there and clip row descriptions to one line. Due dates stand prominently at right with a separate urgency indicator.
+
+Drag handles support pointer, touch and keyboard. Dropping in the gap between tasks updates sibling positions immediately; dropping directly onto a row nests it. Make insertion gaps and the current drop destination clear. Preserve collapse/expand controls and reject cyclic nesting. Persist order through the existing queued batch flow.
+
+## Readability and persistence
+
+Default to Comfortable text, slightly larger than the original compact interface. Controls offers Compact, Comfortable and Large, persisted on the device. Scale task titles, supporting text and general controls. Form fields remain at least 16px to prevent iOS focus zoom; preserve pinch zoom.
+
+Edits appear immediately. Manual push and optional 90-second idle batching persist changes through the existing revision/idempotency API. Changes to appearance/navigation/preferences do not require database schema changes.
