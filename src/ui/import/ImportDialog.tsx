@@ -5,6 +5,10 @@ import type { ImportPreview } from "../../worker/imports";
 import { Button } from "../components/ui/button";
 import { Dialog } from "../components/ui/dialog";
 const messages: Record<string, string> = {
+  INBOX_NOT_CONFIGURED: "This deployment has no connected inbox.",
+  INBOX_NOT_FOUND: "No inbox request matches that ID.",
+  INBOX_CONTENT_CONFLICT:
+    "This request was changed after review. Stage the change under a new request ID.",
   INVALID_BATCH:
     "Use a version 1 JSON batch with 1–25 supported additions and titles of 1–200 characters.",
   BATCH_TOO_LARGE:
@@ -32,6 +36,7 @@ export function ImportDialog({
   onClose: () => void;
   onChanged: () => Promise<void>;
 }) {
+  const [inboxId, setInboxId] = useState("");
   const [text, setText] = useState("");
   const [destination, setDestination] = useState(initialDestination ?? "");
   const [preview, setPreview] = useState<ImportPreview | null>(null);
@@ -106,58 +111,86 @@ export function ImportDialog({
   return (
     <Dialog title="Import list" onClose={close}>
       {!preview ? (
-        <form
-          className="editor-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void act(async () => {
-              if (new TextEncoder().encode(text).byteLength > 16384)
-                throw Error(messages.BATCH_TOO_LARGE);
-              const batch: unknown = JSON.parse(text);
-              setPreview(
-                (await post("/api/v1/import-previews", {
-                  batch,
-                  destinationId: destination,
-                })) as ImportPreview,
-              );
-            });
-          }}
-        >
-          <label>
-            Destination
-            <select
-              aria-label="Destination"
-              value={destination}
-              required
-              onChange={(e) => setDestination(e.target.value)}
-            >
-              <option value="">Choose a list</option>
-              {lists.map((list) => (
-                <option key={list.id} value={list.id}>
-                  {listDestinationLabel({ lists, projects }, list.id)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            JSON batch
-            <textarea
-              rows={8}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder={'{"version":1,"operations":[…]}'}
-              required
-              spellCheck={false}
-            />
-          </label>
-          <p>
-            Paste selected additions from your chat. Review before saving.
-            Maximum 25 additions, 16 KiB.
-          </p>
-          <Button type="submit" disabled={busy}>
-            Review changes
-          </Button>
-        </form>
+        <>
+          <form
+            className="editor-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void act(async () => {
+                setPreview(
+                  (await post("/api/v1/inbox-previews", {
+                    requestId: inboxId.trim(),
+                  })) as ImportPreview,
+                );
+              });
+            }}
+          >
+            <label>
+              Inbox request ID
+              <input
+                value={inboxId}
+                onChange={(event) => setInboxId(event.target.value)}
+                required
+                spellCheck={false}
+              />
+            </label>
+            <Button type="submit" disabled={busy}>
+              Pull from inbox
+            </Button>
+          </form>
+          <form
+            className="editor-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void act(async () => {
+                if (new TextEncoder().encode(text).byteLength > 16384)
+                  throw Error(messages.BATCH_TOO_LARGE);
+                const batch: unknown = JSON.parse(text);
+                setPreview(
+                  (await post("/api/v1/import-previews", {
+                    batch,
+                    destinationId: destination,
+                  })) as ImportPreview,
+                );
+              });
+            }}
+          >
+            <label>
+              Destination
+              <select
+                aria-label="Destination"
+                value={destination}
+                required
+                onChange={(e) => setDestination(e.target.value)}
+              >
+                <option value="">Choose a list</option>
+                {lists.map((list) => (
+                  <option key={list.id} value={list.id}>
+                    {listDestinationLabel({ lists, projects }, list.id)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              JSON batch
+              <textarea
+                rows={8}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder={'{"version":1,"operations":[…]}'}
+                required
+                spellCheck={false}
+              />
+            </label>
+            <p>
+              Paste selected additions from your chat. Review before saving.
+              Maximum 25 additions, 16 KiB.
+            </p>
+            <Button type="submit" disabled={busy}>
+              Review changes
+            </Button>
+          </form>
+        </>
       ) : (
         <div>
           <p>

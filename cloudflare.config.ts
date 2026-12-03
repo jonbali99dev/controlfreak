@@ -3,6 +3,7 @@ import { bindings, defineConfig } from "cf/config";
 const isProduction = process.env.CONTROLFREAK_DEPLOY_TARGET === "production";
 const workerName = isProduction ? "controlfreak" : "controlfreak-preview";
 const oauthKvId = process.env.CONTROLFREAK_OAUTH_KV_ID;
+const inboxId = process.env.CONTROLFREAK_INBOX_D1_ID;
 
 // Default hostnames stay disabled until owner-only authentication is configured.
 export default defineConfig({
@@ -22,6 +23,9 @@ export default defineConfig({
           process.env.CONTROLFREAK_D1_ID ||
           "11111111-1111-4111-8111-111111111111",
       }),
+      ...(inboxId
+        ? { INBOX: bindings.d1({ name: "controlfreak-inbox", id: inboxId }) }
+        : {}),
       ASSETS: bindings.assets(),
       ACCESS_TEAM_DOMAIN: bindings.secret(),
       ACCESS_AUD: bindings.secret(),

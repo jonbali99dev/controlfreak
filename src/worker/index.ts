@@ -1,5 +1,6 @@
 import { ActionError, type ActionBatch } from "../domain/contracts";
 import { createPreview, applyPreview, undoImport } from "./imports";
+import { pullInboxPreview } from "./inbox";
 import { readMutation } from "./request";
 import { handlePasskeyAuth, authSettings } from "./passkeys";
 import { passkeyPage, safeAuthAsset } from "./passkey-page";
@@ -74,6 +75,20 @@ export default {
         return json(
           await createPreview(env.DB, actor, await readMutation(request)),
         );
+      if (
+        url.pathname === "/api/v1/inbox-previews" &&
+        request.method === "POST"
+      ) {
+        if (!env.INBOX) throw new ActionError("INBOX_NOT_CONFIGURED");
+        return json(
+          await pullInboxPreview(
+            env.DB,
+            env.INBOX,
+            actor,
+            await readMutation(request),
+          ),
+        );
+      }
       const apply = url.pathname.match(
         /^\/api\/v1\/import-previews\/([a-zA-Z0-9_-]{1,80})\/apply$/,
       );
@@ -133,7 +148,7 @@ export default {
                     ? 410
                     : error.code.endsWith("_NOT_FOUND")
                       ? 404
-                      : error.code === "AUTH_NOT_CONFIGURED"
+                      : error.code.endsWith("_NOT_CONFIGURED")
                         ? 503
                         : error.code === "FORBIDDEN" ||
                             error.code === "ORIGIN_REJECTED"
