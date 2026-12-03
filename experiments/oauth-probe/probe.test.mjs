@@ -9,19 +9,21 @@ const resource = origin + '/mcp';
 const redirect = 'https://client.example.test/callback';
 const ownerCode = randomBytes(32).toString('hex');
 let mf;
+let workerOptions;
 
 before(async () => {
   const result = await build({
     entryPoints: ['worker.mjs'], bundle: true, format: 'esm', write: false,
     platform: 'browser', conditions: ['workerd'], external: ['cloudflare:*', 'node:*'],
   });
-  mf = new Miniflare({
+  workerOptions = {
     modules: true, script: result.outputFiles[0].text,
     compatibilityDate: '2026-07-30', compatibilityFlags: ['nodejs_compat'],
     kvNamespaces: ['OAUTH_KV', 'PROBE_MARKERS'],
     bindings: { PROBE_ORIGIN: origin, PROBE_REDIRECT_URI: redirect,
-      PROBE_OWNER_CODE: ownerCode, PROBE_EXPIRES_AT: new Date(Date.now() + 1800000).toISOString() },
-  });
+      PROBE_OWNER_CODE: ' ' + ownerCode.toUpperCase() + '\n', PROBE_EXPIRES_AT: new Date(Date.now() + 1800000).toISOString() },
+  };
+  mf = new Miniflare(workerOptions);
 });
 after(async () => mf?.dispose());
 
@@ -128,5 +130,26 @@ test('rejects oversized MCP and OAuth request bodies', async () => {
   for (const path of ['/mcp', '/authorize', '/oauth/register', '/oauth/token']) {
     const response = await request(path, { method: 'POST', body: 'x'.repeat(16385) });
     assert.equal(response.status, 413, path);
+  }
+});
+
+test('advertises discovery with a malformed owner code while blocking consent', async () => {
+  const fixture = new Miniflare({
+    ...workerOptions,
+    bindings: { ...workerOptions.bindings, PROBE_OWNER_CODE: 'invalid' },
+  });
+  try {
+    const auth = await fixture.dispatchFetch(origin + '/.well-known/oauth-authorization-server');
+    assert.equal(auth.status, 200);
+    const protectedResource = await fixture.dispatchFetch(origin + '/.well-known/oauth-protected-resource/mcp');
+    assert.equal(protectedResource.status, 200);
+    const challenge = await fixture.dispatchFetch(origin + '/mcp');
+    assert.equal(challenge.status, 401);
+    assert.match(challenge.headers.get('www-authenticate'), /resource_metadata/);
+    const consent = await fixture.dispatchFetch(origin + '/authorize');
+    assert.equal(consent.status, 503);
+    assert.match(await consent.text(), /owner code/i);
+  } finally {
+    await fixture.dispose();
   }
 });

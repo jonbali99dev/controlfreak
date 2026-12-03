@@ -25,8 +25,19 @@ function reply(text, status, extraHeaders = {}) {
   return new Response(text, { status, headers: { 'cache-control': 'no-store', ...extraHeaders } });
 }
 
+function normalizeOwnerCode(value) {
+  const code = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return /^[a-f0-9]{64}$/.test(code) ? code : null;
+}
+
+function ownerCodeUnavailable() {
+  return reply('Probe owner code is missing or malformed in Cloudflare.', 503);
+}
+
 async function authorize(request, env) {
   if (new URL(request.url).pathname !== '/authorize') return reply('Not found', 404);
+  const ownerCode = normalizeOwnerCode(env.PROBE_OWNER_CODE);
+  if (!ownerCode) return ownerCodeUnavailable();
   if (!['GET', 'POST'].includes(request.method)) return reply('Method not allowed', 405);
   if (request.method === 'POST' && request.headers.get('origin') !== env.PROBE_ORIGIN) {
     return reply('Forbidden origin', 403);
@@ -55,10 +66,10 @@ async function authorize(request, env) {
     return reply('Unsupported form', 415);
   }
   const fields = new URLSearchParams(await request.text());
-  const submitted = fields.get('owner_code') ?? '';
+  const submitted = normalizeOwnerCode(fields.get('owner_code'));
   const access = fields.get('access');
-  if (!/^[a-f0-9]{64}$/.test(submitted) ||
-      !timingSafeEqual(encoder.encode(submitted), encoder.encode(env.PROBE_OWNER_CODE)) ||
+  if (!submitted ||
+      !timingSafeEqual(encoder.encode(submitted), encoder.encode(ownerCode)) ||
       !['read', 'read-write'].includes(access)) return reply('Forbidden', 403);
 
   const granted = scopes.filter((scope) => authorization.scope.includes(scope) &&
@@ -80,6 +91,7 @@ const toolResult = (record) => ({
 });
 
 async function mcp(request, env, ctx) {
+  if (!normalizeOwnerCode(env.PROBE_OWNER_CODE)) return ownerCodeUnavailable();
   const requestOrigin = request.headers.get('origin');
   if (requestOrigin && requestOrigin !== env.PROBE_ORIGIN &&
       requestOrigin !== new URL(env.PROBE_REDIRECT_URI).origin) return reply('Forbidden origin', 403);
@@ -123,10 +135,12 @@ export default {
     const expiresAt = Date.parse(env.PROBE_EXPIRES_AT);
     if (!/^https:\/\/[^/]+$/.test(env.PROBE_ORIGIN ?? '') ||
         !/^https:\/\/[^/]+\/.+$/.test(env.PROBE_REDIRECT_URI ?? '') ||
-        !/^[a-f0-9]{64}$/.test(env.PROBE_OWNER_CODE ?? '') ||
-        !Number.isFinite(expiresAt) || expiresAt <= Date.now() || expiresAt - Date.now() > 3600000) {
-      return reply('Probe is unavailable', 503);
+        !Number.isFinite(expiresAt)) {
+      return reply('Probe host, callback, or expiry is misconfigured.', 503);
     }
+    const remaining = expiresAt - Date.now();
+    if (remaining <= 0) return reply('Probe test window has expired.', 503);
+    if (remaining > 3600000) return reply('Probe expiry must be within the next hour.', 503);
     const url = new URL(request.url);
     if (url.origin !== env.PROBE_ORIGIN) return reply('Unknown probe host', 421);
     if (url.pathname.startsWith('/mcp') && url.pathname !== '/mcp') return reply('Not found', 404);
