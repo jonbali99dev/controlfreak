@@ -550,25 +550,6 @@ export function App() {
         />
       )}
       <main>
-        {passkeyMode && (
-          <Button
-            variant="outline"
-            onClick={async () => {
-              const r = await fetch("/api/v1/auth/logout", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: "{}",
-              });
-              if (r.ok)
-                location.assign(
-                  "/auth?returnTo=" + encodeURIComponent(location.pathname),
-                );
-              else setError("Could not sign out. Try again.");
-            }}
-          >
-            Sign out
-          </Button>
-        )}
         <div className="page-heading">
           <h1>{labels[view]}</h1>
           <button
@@ -1260,8 +1241,33 @@ export function App() {
               disabled={busy}
               onClick={async () => {
                 if (dirty && !(await pushChanges())) return;
-                sessionStorage.removeItem("cf-draft-v1");
-                location.assign("/cdn-cgi/access/logout");
+                setBusy(true);
+                try {
+                  const response = await fetch("/api/v1/auth/logout", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: "{}",
+                  });
+                  if (
+                    !response.ok &&
+                    !(response.status === 404 && !passkeyMode)
+                  )
+                    throw Error("Could not sign out. Try again.");
+                  sessionStorage.removeItem("cf-draft-v1");
+                  location.assign(
+                    response.ok
+                      ? "/auth?returnTo=" +
+                          encodeURIComponent(location.pathname)
+                      : "/cdn-cgi/access/logout",
+                  );
+                } catch {
+                  setConfirmLogout(false);
+                  setError(
+                    "Could not sign out. Check your connection and try again.",
+                  );
+                } finally {
+                  setBusy(false);
+                }
               }}
             >
               {dirty ? "Push & sign out" : "Confirm sign out"}

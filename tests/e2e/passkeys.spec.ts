@@ -60,7 +60,11 @@ test("native passkey enrollment, replay denial, logout/login, recovery and shopp
   await expect(
     page.getByRole("heading", { name: "Shopping", exact: true }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "User menu" }).click();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Confirm sign out", exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Unlock Controlfreak" }),
   ).toBeVisible();

@@ -1358,3 +1358,14 @@ textarea,
   padding: 0.5rem;
   resize: vertical;
 }
+
+.dialog textarea {
+  font-size: 16px;
+}
+.page-footer {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.page-footer .button {
+  padding-inline: 9px;
+}
