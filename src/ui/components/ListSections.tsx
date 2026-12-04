@@ -1,13 +1,31 @@
-import { useRef, useState, useLayoutEffect, type ReactNode } from "react";
-import { ChevronRight, Plus } from "lucide-react";
+import {
+  useRef,
+  useState,
+  useLayoutEffect,
+  useImperativeHandle,
+  type Ref,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import {
+  ChevronRight,
+  CornerDownRight,
+  CornerUpLeft,
+  Plus,
+} from "lucide-react";
 import type { List } from "../../domain/contracts";
 import { ColourTrigger } from "./ColourPicker";
 import { colourClass, colourStyle } from "../lib/colours";
 import { useHoldDrag } from "../lib/use-hold-drag";
 import { Collapse } from "./Collapse";
+import { SectionTabs } from "./SectionTabs";
 import { Button } from "./ui/button";
 
+export type ListSectionsHandle = { reveal: (id: string) => void };
+
 export function ListSections({
+  ref,
+  onNewSublist,
   lists,
   selected,
   scope,
@@ -18,6 +36,8 @@ export function ListSections({
   onNavigate,
   onMove,
 }: {
+  ref?: Ref<ListSectionsHandle>;
+  onNewSublist: (list: List) => void;
   lists: List[];
   selected: string;
   scope: string;
@@ -46,6 +66,17 @@ export function ListSections({
       }
     },
   );
+  const setClosed = (id: string, closed: boolean) =>
+    setPreferences((old) => {
+      const next = { ...old, [`${scope}:${selected}:${id}`]: closed };
+      try {
+        localStorage.setItem("cf-list-collapse", JSON.stringify(next));
+      } catch {
+        /* Optional preference. */
+      }
+      return next;
+    });
+  useImperativeHandle(ref, () => ({ reveal: (id) => setClosed(id, false) }));
   const [drag, setDrag] = useState<{
     source: List;
     target: List;
@@ -139,24 +170,18 @@ export function ListSections({
     finish,
     cancel: () => update(null),
   });
-  const render = (list: List): ReactNode => {
+  const render = (list: List, depth = 0): ReactNode => {
     const key = `${scope}:${selected}:${list.id}`;
     const closed =
       preferences[key] ?? (selected === "all" || list.id !== selected);
-    const toggle = (value: boolean) =>
-      setPreferences((old) => {
-        const next = { ...old, [key]: value };
-        try {
-          localStorage.setItem("cf-list-collapse", JSON.stringify(next));
-        } catch {
-          /* Preferences are optional. */
-        }
-        return next;
-      });
+    const toggle = (value: boolean) => setClosed(list.id, value);
+    const children = lists.filter((child) => child.parentId === list.id);
+    const parent = lists.find((entry) => entry.id === list.parentId);
     return (
       <section
         key={list.id}
         data-list-id={list.id}
+        style={{ "--list-indent": `${depth * 29}px` } as CSSProperties}
         className={`task-section list-section ${drag?.target.id === list.id && drag.source.id !== list.id ? (drag.after ? "list-drop-after" : "list-drop-before") : ""}`}
       >
         {(selected === "all" || list.id !== selected) && (
@@ -217,12 +242,70 @@ export function ListSections({
             </Button>
           </div>
         )}
-        <Collapse open={list.id === selected || !closed}>
-          <div className="list-content">
-            {renderItems(list)}
-            {lists.filter((child) => child.parentId === list.id).map(render)}
-          </div>
-        </Collapse>
+        {list.id === selected ? (
+          <>
+            <SectionTabs targetId="list-guide">
+              <div className="list-guide" aria-label="List guide">
+                {parent && (
+                  <button
+                    className="guide-parent"
+                    aria-label={`Back to list ${parent.title}`}
+                    onClick={() => onNavigate(parent)}
+                  >
+                    <CornerUpLeft size={16} />
+                    {parent.title}
+                  </button>
+                )}
+                <button
+                  aria-label={`${closed ? "Expand" : "Collapse"} main list`}
+                  aria-expanded={!closed}
+                  onClick={() => toggle(!closed)}
+                >
+                  <ChevronRight
+                    size={16}
+                    className={closed ? "" : "expanded"}
+                  />
+                  Main list
+                </button>
+                {children
+                  .filter((child) => child.showAsTab !== false)
+                  .map((child) => (
+                    <button
+                      key={child.id}
+                      className={`guide-sublist ${colourClass(child.color)}`}
+                      style={colourStyle(child.color)}
+                      aria-label={`Open sublist ${child.title}`}
+                      onClick={() => onNavigate(child)}
+                    >
+                      <CornerDownRight size={16} />
+                      {child.title}
+                    </button>
+                  ))}
+                {!list.parentId && (
+                  <Button
+                    variant="ghost"
+                    aria-label="New sublist"
+                    onClick={() => onNewSublist(list)}
+                  >
+                    <Plus size={16} />
+                    Sublist
+                  </Button>
+                )}
+              </div>
+            </SectionTabs>
+            <Collapse open={!closed}>{renderItems(list)}</Collapse>
+            <div className="list-content">
+              {children.map((child) => render(child, depth + 1))}
+            </div>
+          </>
+        ) : (
+          <Collapse open={!closed}>
+            <div className="list-content">
+              {renderItems(list)}
+              {children.map((child) => render(child, depth + 1))}
+            </div>
+          </Collapse>
+        )}
       </section>
     );
   };
@@ -232,7 +315,7 @@ export function ListSections({
       : lists.filter((list) => list.id === selected);
   return (
     <div className="list-sections" ref={container}>
-      {roots.map(render)}
+      {roots.map((list) => render(list))}
       <span className="sr-only" aria-live="polite">
         {drag
           ? `Moving ${drag.source.title} ${drag.after ? "after" : "before"} ${drag.target.title}`

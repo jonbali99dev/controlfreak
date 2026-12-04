@@ -2753,3 +2753,148 @@ html {
   flex-shrink: 0;
   font-size: 14px;
 }
+
+/* Distinguish the two navigation levels without boxing the main destinations. */
+:root {
+  --page-gutter: 24px;
+}
+.shell {
+  padding-inline: var(--page-gutter);
+}
+.brand {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  height: auto;
+  min-height: calc(76px + env(safe-area-inset-top, 0px));
+  margin-inline: calc(-1 * var(--page-gutter));
+  padding: calc(16px + env(safe-area-inset-top, 0px)) var(--page-gutter) 12px;
+  background: #0b0b0b;
+  isolation: isolate;
+}
+.navigation-dock {
+  border-top: 0;
+}
+.navigation-dock .bottom-nav {
+  padding: 14px 8px 4px;
+  min-height: 78px;
+  border: 0;
+}
+.bottom-nav > a {
+  padding-block: 8px;
+  min-height: 60px;
+  gap: 7px;
+  color: #bcbcbc;
+  background: transparent;
+  outline: 0;
+  transition: color 160ms ease;
+}
+.bottom-nav > a[aria-current] {
+  color: #fff;
+  background: transparent;
+  outline: 0;
+}
+.bottom-nav b {
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+}
+#section-tabs {
+  background: #242424;
+}
+#section-tabs .tabs {
+  background: #242424;
+}
+#section-tabs .tabs > button {
+  background: transparent;
+  border: 0;
+  border-right: 1px solid #797979;
+  outline: 0;
+  min-height: 50px;
+}
+#section-tabs .tabs > button.active {
+  outline: 3px solid #fff;
+  outline-offset: -3px;
+  border-bottom: 0;
+}
+#section-tabs .tabs > button.accented {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+#section-tabs .tabs > button.active:not(.accented)::after {
+  display: none;
+}
+.page-heading.accented {
+  margin-inline: calc(-1 * var(--page-gutter));
+  padding-inline: var(--page-gutter);
+}
+.section-label.accented {
+  margin-left: calc(-1 * (var(--page-gutter) + var(--list-indent, 0px)));
+  margin-right: calc(-1 * var(--page-gutter));
+  padding-left: calc(var(--page-gutter) + var(--list-indent, 0px));
+  padding-right: var(--page-gutter);
+}
+.animated-collapse {
+  overflow: visible;
+  clip-path: inset(0 -100vw);
+}
+.list-guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0 0 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.list-guide > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--control-text);
+  color: var(--muted);
+}
+.list-guide > button[aria-expanded="true"] {
+  color: var(--ink);
+  font-weight: 700;
+}
+.list-guide > button svg {
+  transition: transform 200ms ease;
+}
+.list-guide > .guide-sublist.accented {
+  color: var(--accent-ink);
+  background: var(--accent);
+  padding-inline: 6px;
+}
+.list-guide > .button {
+  color: var(--ink);
+}
+@media (max-width: 560px) {
+  :root {
+    --page-gutter: 16px;
+  }
+}
+@media (max-width: 380px) {
+  .bottom-nav > a {
+    padding: 8px 3px;
+    gap: 5px;
+  }
+  .bottom-nav b {
+    top: 4px;
+  }
+}
+/* Keep the list guide on one line, with horizontal access on narrow phones. */
+.list-guide {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.list-guide > button {
+  flex-shrink: 0;
+  max-width: 260px;
+}

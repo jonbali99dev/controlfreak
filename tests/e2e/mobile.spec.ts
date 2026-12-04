@@ -1807,7 +1807,7 @@ test("untabbed empty lists open settings from their title and footer clears the 
     .locator(".tabs")
     .getByRole("button", { name: /^Loose shopping/ });
   await expect(tab).toBeVisible();
-  await expect(tab).toHaveCSS("outline-offset", "-1px");
+  await expect(tab).toHaveCSS("outline-offset", "-3px");
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   const footer = await page.locator(".page-footer").boundingBox();
   const dock = await page.locator(".navigation-dock").boundingBox();
@@ -1924,4 +1924,185 @@ test("ordinary edits after scrolling do not replay reorder animations", async ({
     .locator(".swipe-task")
     .evaluateAll((rows) => rows.flatMap((row) => row.getAnimations()).length);
   expect(animations).toBe(0);
+});
+
+test("main list collapse and inline sublist guide replace bottom sub-tabs", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "guide-parent",
+      data: { title: "Guide parent", kind: "todo", color: "#1e3a8a" },
+    },
+    {
+      op: "lists.create",
+      id: "guide-child",
+      data: {
+        title: "Guide child",
+        kind: "todo",
+        parentId: "guide-parent",
+        color: "#fef08a",
+      },
+    },
+    {
+      op: "items.create",
+      id: "guide-own",
+      data: { title: "Guide main task", listId: "guide-parent" },
+    },
+    {
+      op: "items.create",
+      id: "guide-nested",
+      data: { title: "Guide nested task", listId: "guide-child" },
+    },
+  ]);
+  await page.goto("/todo");
+  await page
+    .locator(".tabs")
+    .getByRole("button", { name: /^Guide parent/ })
+    .click();
+  await expect(page.locator(".navigation-dock .sublists")).toHaveCount(0);
+  const guide = page.locator("#list-guide");
+  await expect(
+    guide.getByRole("button", {
+      name: "Open sublist Guide child",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    guide.getByRole("button", { name: "New sublist", exact: true }),
+  ).toBeVisible();
+  const guideBounds = await guide.boundingBox();
+  const filterBounds = await page.locator(".filter").boundingBox();
+  expect(guideBounds!.y + guideBounds!.height).toBeLessThanOrEqual(
+    filterBounds!.y,
+  );
+  await guide
+    .getByRole("button", { name: "Collapse main list", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Edit Guide main task", exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Expand list Guide child", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Edit Guide nested task", exact: true }),
+  ).toBeVisible();
+  await guide
+    .getByRole("button", { name: "Open sublist Guide child", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Guide child", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Back to list Guide parent", exact: true })
+    .click();
+  await expect(
+    guide.getByRole("button", { name: "Expand main list", exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await page
+    .locator(".tabs")
+    .getByRole("button", { name: /^Guide parent/ })
+    .click();
+  await expect(
+    guide.getByRole("button", { name: "Expand main list", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Add item to Guide parent", exact: true })
+    .click();
+  await expect(
+    page.getByRole("textbox", { name: "New task title", exact: true }),
+  ).toBeFocused();
+  await expect(
+    guide.getByRole("button", { name: "Collapse main list", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Cancel new task", exact: true })
+    .click();
+});
+
+test("navigation has a grey list strip, unboxed destinations and full-width aligned colour headings", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "edge-colour",
+      data: { title: "Edge colour", kind: "todo", color: "#1e3a8a" },
+    },
+    {
+      op: "lists.create",
+      id: "edge-child",
+      data: {
+        title: "Edge child",
+        kind: "todo",
+        color: "#fef08a",
+        parentId: "edge-colour",
+      },
+    },
+    {
+      op: "items.create",
+      id: "edge-task",
+      data: { title: "Edge task", listId: "edge-colour" },
+    },
+  ]);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto("/todo");
+  const header = page.locator('[data-list-header="edge-colour"]');
+  let bounds = await header.boundingBox();
+  expect(bounds!.x).toBeCloseTo(0, 0);
+  expect(bounds!.width).toBeCloseTo(320, 0);
+  const strip = page.locator("#section-tabs");
+  await expect(strip).toHaveCSS("background-color", "rgb(36, 36, 36)");
+  const tab = strip.getByRole("button", { name: /^Edge colour/ });
+  await expect(tab).toHaveCSS("outline-style", "none");
+  await tab.click();
+  await expect(tab).toHaveCSS("outline-width", "3px");
+  await expect(tab).toHaveCSS("outline-color", "rgb(255, 255, 255)");
+  bounds = await page.locator(".page-heading").boundingBox();
+  expect(bounds!.x).toBeCloseTo(0, 0);
+  expect(bounds!.width).toBeCloseTo(320, 0);
+  const title = await page.locator(".page-heading h1").boundingBox();
+  const checkbox = await page
+    .locator('[data-task-id="edge-task"] .check-target')
+    .boundingBox();
+  expect(title!.x).toBeCloseTo(checkbox!.x, 0);
+  const childHeader = page.locator('[data-list-header="edge-child"]');
+  bounds = await childHeader.boundingBox();
+  expect(bounds!.x).toBeCloseTo(0, 0);
+  expect(bounds!.width).toBeCloseTo(320, 0);
+  const main = page.getByRole("navigation", { name: "Main navigation" });
+  await expect(main.locator('[aria-current="page"]')).toHaveCSS(
+    "color",
+    "rgb(255, 255, 255)",
+  );
+  await expect(main.locator('[aria-current="page"]')).toHaveCSS(
+    "outline-style",
+    "none",
+  );
+  await expect(main.locator('a[href="/shopping"]')).toHaveCSS(
+    "color",
+    "rgb(188, 188, 188)",
+  );
+  expect(
+    parseFloat(
+      await main.evaluate((element) => getComputedStyle(element).paddingTop),
+    ),
+  ).toBeGreaterThanOrEqual(14);
+  await expect(page.locator(".brand")).toHaveCSS("position", "sticky");
+  expect(
+    parseFloat(
+      await page
+        .locator(".brand")
+        .evaluate((element) => getComputedStyle(element).paddingTop),
+    ),
+  ).toBeGreaterThanOrEqual(16);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  expect((await page.locator(".brand").boundingBox())!.y).toBeCloseTo(0, 0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  await page.screenshot({ path: "test-results/refined-navigation-phone.png" });
 });

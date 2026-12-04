@@ -1,6 +1,9 @@
 import { SectionTabs } from "./components/SectionTabs";
 import { Collapse } from "./components/Collapse";
-import { ListSections } from "./components/ListSections";
+import {
+  ListSections,
+  type ListSectionsHandle,
+} from "./components/ListSections";
 import { usePullRefresh } from "./lib/use-pull-refresh";
 import { Notes } from "./components/Notes";
 import {
@@ -112,6 +115,7 @@ export function App() {
     title: string;
   } | null>(null);
   const inlineInput = useRef<HTMLInputElement>(null);
+  const listSections = useRef<ListSectionsHandle>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [autoPush, setAutoPush] = useState(
     () => sessionStorage.getItem("cf-auto-push") !== "off",
@@ -599,6 +603,7 @@ export function App() {
   }
   const addToList = (list: List, parentId: string | null = null) => {
     flushSync(() => {
+      listSections.current?.reveal(list.id);
       setInlineTask({ listId: list.id, parentId, title: "" });
       setFilter("all");
     });
@@ -720,13 +725,6 @@ export function App() {
       />
     </>
   );
-  const selectedLists = actualSelected
-    ? activeLists.filter(
-        (x) =>
-          x.parentId === (actualSelected.parentId || actualSelected.id) &&
-          x.showAsTab !== false,
-      )
-    : [];
   const matchesDate = (item: Item) =>
     filter === "all" ||
     (filter === "timed" ? Boolean(item.dueDate) : !item.dueDate);
@@ -942,6 +940,9 @@ export function App() {
             )}
           </div>
         </div>
+        {(view === "todo" || view === "shopping") && actualSelected && (
+          <div id="list-guide" />
+        )}
         {error && !editor && (
           <div role="alert" className="error">
             {error}
@@ -1304,47 +1305,6 @@ export function App() {
                     </Button>
                   </div>
                 </SectionTabs>
-                {actualSelected && !actualSelected.parentId && (
-                  <div className="list-tools">
-                    <Button
-                      variant="ghost"
-                      onClick={() =>
-                        setEditor({
-                          entity: "lists",
-                          defaults: {
-                            kind,
-                            parentId: actualSelected.id,
-                            projectId: actualSelected.projectId,
-                          },
-                        })
-                      }
-                    >
-                      <Plus size={16} />
-                      New sublist
-                    </Button>
-                  </div>
-                )}
-                {selectedLists.length > 0 && (
-                  <SectionTabs>
-                    <div className="sublists">
-                      {selectedLists.map((list) => (
-                        <button
-                          key={list.id}
-                          className={`${selected === list.id ? "active" : ""} ${colourClass(list.color)}`}
-                          style={colourStyle(list.color)}
-                          onClick={() => setSelected(list.id)}
-                        >
-                          ↳ {list.title}
-                          {listAttention(list) > 0 && (
-                            <span className="tab-count">
-                              {listAttention(list)}
-                            </span>
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  </SectionTabs>
-                )}
                 {selected === "all" && (
                   <form className="quick-entry" onSubmit={addQuick}>
                     <Plus size={21} />
@@ -1455,6 +1415,17 @@ export function App() {
                       </>
                     )}
                     <ListSections
+                      ref={listSections}
+                      onNewSublist={(list) =>
+                        setEditor({
+                          entity: "lists",
+                          defaults: {
+                            kind,
+                            parentId: list.id,
+                            projectId: list.projectId,
+                          },
+                        })
+                      }
                       lists={activeLists}
                       selected={selected}
                       scope={view}
