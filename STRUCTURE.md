@@ -44,7 +44,9 @@ Use `docs/handoffs/project-port-pilot.md` and the [Cloud Handbook project regist
 
 ## Release and recovery
 
-The production Worker without standalone MCP is version `b7fe2333-ca9b-482a-a3f2-e0e72739be19`, deployment `2b95a1e3-a7f7-4e14-8f13-54359f448ee8`. The production package omits MCP and OAuth KV bindings. The Cloudflare Workflow uses the same Worker entry point and main D1. Avoid rolling back to a version with standalone MCP enabled.
+Latest production release: source `a99ee92`, Worker version `4bef8f05-7957-4b60-99b2-bae522aac49e`, deployment `ab13b494-f497-491c-892c-0ddd42e0a126` (4 December 2026). Adds seven-day passkey sessions, subtask entry within the editor, swipe deletion and task motion feedback. [Release evidence](docs/handoffs/2026-12-04-task-interactions.md) records checks and live HTTP verification limits. Existing D1/passkey configuration and the chat Workflow are preserved.
+
+The preceding production Worker without standalone MCP is version `b7fe2333-ca9b-482a-a3f2-e0e72739be19`, deployment `2b95a1e3-a7f7-4e14-8f13-54359f448ee8`. The production package omits MCP and OAuth KV bindings. The Cloudflare Workflow uses the same Worker entry point and main D1. Avoid rolling back to a version with standalone MCP enabled.
 
 The live commands were introduced on Worker version `6a46b8ab-e067-4ffd-8859-9511e461ba31`, deployment `1f4d4fdd-703a-43a2-a854-12c85ce178ab`, from commit `a8f7705` ([PR #11](https://github.com/jonbali99dev/controlfreak/pull/11)). Production uses only the main D1 binding and the registered `controlfreak-control` Workflow. No D1 migration was needed.
 
