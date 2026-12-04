@@ -55,6 +55,8 @@ async function walk(relative = "") {
 }
 await walk();
 const enableMcp = process.env.CONTROLFREAK_MCP_ENABLED === "1";
+if (production && enableMcp)
+  throw Error("The standalone MCP endpoint is retired in production. Use controlfreak-control.");
 const oauthKvId = process.env.CONTROLFREAK_OAUTH_KV_ID;
 const callback = process.env.CONTROLFREAK_MCP_REDIRECT_URI;
 if (enableMcp && (!oauthKvId || !callback)) {
