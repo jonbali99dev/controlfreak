@@ -1,3 +1,4 @@
+import { Notes } from "./components/Notes";
 import {
   useCallback,
   useEffect,
@@ -22,6 +23,9 @@ import {
   Bell,
   Upload,
   Download,
+  Undo2,
+  Redo2,
+  NotebookPen,
 } from "lucide-react";
 import {
   type Workspace,
@@ -60,8 +64,10 @@ const labels = {
   todo: "To Do",
   projects: "Projects",
   shopping: "Shopping",
+  notes: "Notes",
 };
-function route(): "home" | "todo" | "projects" | "shopping" {
+function route(): "home" | "todo" | "projects" | "shopping" | "notes" {
+  if (location.pathname.startsWith("/notes")) return "notes";
   return location.pathname.startsWith("/projects")
     ? "projects"
     : location.pathname.startsWith("/shopping")
@@ -76,6 +82,9 @@ export function App() {
   const activity = useRef(0);
   const idleBlocked = useRef(false);
   const [dirty, setDirty] = useState(false);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+  const [noteEditing, setNoteEditing] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [controls, setControls] = useState(false);
   const [colourTarget, setColourTarget] = useState<{
@@ -141,8 +150,10 @@ export function App() {
   const persist = useCallback(() => {
     const current = queue.current;
     setDirty(Boolean(current?.dirty));
+    setCanUndo(Boolean(current?.canUndo));
+    setCanRedo(Boolean(current?.canRedo));
     try {
-      if (current?.dirty)
+      if (current && (current.dirty || current.canRedo))
         sessionStorage.setItem("cf-draft-v1", current.serialize());
       else sessionStorage.removeItem("cf-draft-v1");
     } catch {
@@ -178,10 +189,12 @@ export function App() {
           queue.current = new DraftQueue(data);
         }
       }
-      if (!queue.current.dirty && !pushing.current)
+      if (!queue.current.dirty && !queue.current.canRedo && !pushing.current)
         queue.current = new DraftQueue(data);
       setState(queue.current.state);
       setDirty(queue.current.dirty);
+      setCanUndo(queue.current.canUndo);
+      setCanRedo(queue.current.canRedo);
       setLoaded(true);
       setExpired(false);
       setError("");
@@ -197,6 +210,8 @@ export function App() {
         queue.current = DraftQueue.restore(stored);
         setState(queue.current.state);
         setDirty(queue.current.dirty);
+        setCanUndo(queue.current.canUndo);
+        setCanRedo(queue.current.canRedo);
         setLoaded(true);
       }
     } catch {
@@ -327,6 +342,7 @@ export function App() {
         !editor &&
         !importOpen &&
         !colourTarget &&
+        !noteEditing &&
         Date.now() - activity.current >= 90000 &&
         queue.current?.dirty
       )
@@ -340,7 +356,7 @@ export function App() {
       window.removeEventListener("scroll", active, true);
       window.removeEventListener("beforeunload", warn);
     };
-  }, [autoPush, editor, importOpen, colourTarget, pushChanges]);
+  }, [autoPush, editor, importOpen, colourTarget, noteEditing, pushChanges]);
   const mutate = useCallback(
     async (operations: Operation[]): Promise<boolean> => {
       if (!queue.current) return false;
@@ -509,18 +525,22 @@ export function App() {
           event.preventDefault();
           if (!inlineTask.title.trim()) return;
           if (
-            await mutate([
-              {
-                op: "items.create",
-                id: newId(),
-                data: {
-                  title: inlineTask.title.trim(),
-                  listId: inlineTask.listId,
-                  parentId: inlineTask.parentId,
-                  position: state.items.length,
-                },
-              },
-            ])
+            await mutate(
+              inlineTask.title
+                .split(",")
+                .map((title) => title.trim())
+                .filter(Boolean)
+                .map((title, index): Operation => ({
+                  op: "items.create",
+                  id: newId(),
+                  data: {
+                    title,
+                    listId: inlineTask.listId,
+                    parentId: inlineTask.parentId,
+                    position: state.items.length + index,
+                  },
+                })),
+            )
           ) {
             setInlineTask((current) =>
               current ? { ...current, title: "" } : null,
@@ -551,6 +571,7 @@ export function App() {
         today={today}
         onEdit={(item) => setEditor({ entity: "items", record: item })}
         onComplete={(item) => void completeItem(item)}
+        onDelete={(item) => archiveRecord("items", item)}
         onDrop={async (source, target, mode) => {
           if (source.listId !== target.listId) {
             setError(
@@ -615,6 +636,32 @@ export function App() {
           controlfreak
         </a>
         <div className="header-controls">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Undo"
+            disabled={busy || !canUndo}
+            onClick={() => {
+              queue.current?.undo();
+              setState(queue.current!.state);
+              persist();
+            }}
+          >
+            <Undo2 size={17} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Redo"
+            disabled={busy || !canRedo}
+            onClick={() => {
+              queue.current?.redo();
+              setState(queue.current!.state);
+              persist();
+            }}
+          >
+            <Redo2 size={17} />
+          </Button>
           <Button
             className={`push-changes ${dirty ? "dirty" : ""}`}
             aria-label={busy ? "Pushing changes" : "Push changes"}
@@ -707,33 +754,33 @@ export function App() {
                 <div className="section-label">
                   <h2>Archive</h2>
                 </div>
-                {(["projects", "lists", "items", "chats"] as Entity[]).flatMap(
-                  (entity) =>
-                    state[entity]
-                      .filter((row) => row.archivedAt)
-                      .map((row) => (
-                        <div className="archive-row" key={row.id}>
-                          <div>
-                            <strong>{row.title}</strong>
-                            <small>{entity}</small>
-                          </div>
-                          <Button
-                            variant="outline"
-                            aria-label={`Restore ${row.title}`}
-                            onClick={() =>
-                              void archiveRecord(entity, row, true)
-                            }
-                          >
-                            Restore
-                          </Button>
+                {(
+                  ["projects", "lists", "items", "chats", "notes"] as Entity[]
+                ).flatMap((entity) =>
+                  state[entity]
+                    .filter((row) => row.archivedAt)
+                    .map((row) => (
+                      <div className="archive-row" key={row.id}>
+                        <div>
+                          <strong>{row.title}</strong>
+                          <small>{entity}</small>
                         </div>
-                      )),
+                        <Button
+                          variant="outline"
+                          aria-label={`Restore ${row.title}`}
+                          onClick={() => void archiveRecord(entity, row, true)}
+                        >
+                          Restore
+                        </Button>
+                      </div>
+                    )),
                 )}
                 {![
                   ...state.projects,
                   ...state.lists,
                   ...state.items,
                   ...state.chats,
+                  ...(state.notes ?? []),
                 ].some((x) => x.archivedAt) && (
                   <div className="empty">
                     <Archive size={28} />
@@ -746,6 +793,12 @@ export function App() {
                   parent to bring them back.
                 </p>
               </section>
+            ) : view === "notes" ? (
+              <Notes
+                notes={state.notes ?? []}
+                onChange={mutate}
+                onEditingChange={setNoteEditing}
+              />
             ) : view === "home" ? (
               <section className="daily-overview">
                 <p className="overview-date">
@@ -1266,17 +1319,19 @@ export function App() {
                 {archive ? <X size={16} /> : <Archive size={16} />}
                 {archive ? "Back to active" : "Archive"}
               </Button>
-              <Button
-                variant="ghost"
-                disabled={busy || expired}
-                onClick={async () => {
-                  if (queue.current?.dirty && !(await pushChanges())) return;
-                  setImportOpen(true);
-                }}
-                aria-label="Import list"
-              >
-                Import
-              </Button>
+              {view !== "notes" && (
+                <Button
+                  variant="ghost"
+                  disabled={busy || expired}
+                  onClick={async () => {
+                    if (queue.current?.dirty && !(await pushChanges())) return;
+                    setImportOpen(true);
+                  }}
+                  aria-label="Import list"
+                >
+                  Import
+                </Button>
+              )}
               <Button variant="ghost" onClick={() => downloadWorkspace(state)}>
                 {" "}
                 <Download size={16} /> Backup
@@ -1292,6 +1347,7 @@ export function App() {
               ["todo", LayoutList],
               ["projects", Folder],
               ["shopping", ShoppingBag],
+              ["notes", NotebookPen],
             ] as const
           ).map(([next, Icon]) => (
             <a
@@ -1462,7 +1518,7 @@ export function App() {
           expired={expired}
           error={error}
           onClose={() => setEditor(null)}
-          onSave={async (data, creationId) => {
+          onSave={async (data, creationId, subtasks) => {
             const record = editor.record;
             const id = record?.id || creationId;
             const operation: Operation = record
@@ -1477,7 +1533,21 @@ export function App() {
                   id,
                   data: { ...data, position: state[editor.entity].length },
                 };
-            if (await mutate([operation])) {
+            if (
+              await mutate([
+                operation,
+                ...subtasks.map((child, index): Operation => ({
+                  op: "items.create",
+                  id: child.id,
+                  data: {
+                    title: child.title,
+                    listId: data.listId,
+                    parentId: id,
+                    position: state.items.length + index,
+                  },
+                })),
+              ])
+            ) {
               if (editor.entity === "lists") setSelected(id);
               if (editor.entity === "projects") {
                 setProjectId(id);
@@ -1488,12 +1558,6 @@ export function App() {
             }
             return false;
           }}
-          onAddSubtask={(item) =>
-            addToList(
-              state.lists.find((list) => list.id === item.listId)!,
-              item.id,
-            )
-          }
           onArchive={() =>
             editor.record && void archiveRecord(editor.entity, editor.record)
           }
@@ -1512,7 +1576,6 @@ function EditorForm({
   onSave,
   onArchive,
   onRetry,
-  onAddSubtask,
 }: {
   editor: Editor;
   state: Workspace;
@@ -1522,12 +1585,13 @@ function EditorForm({
   onSave: (
     data: Record<string, unknown>,
     creationId: string,
+    subtasks: { id: string; title: string }[],
   ) => Promise<boolean>;
   onArchive: () => void;
   onRetry: () => void;
-  onAddSubtask: (item: Item) => void;
 }) {
   const [creationId] = useState(newId);
+  const [subtasks, setSubtasks] = useState<{ id: string; title: string }[]>([]);
   const existing = editor.record as unknown as
     Record<string, unknown> | undefined;
   const [draft, setDraft] = useState<Record<string, unknown>>(() => ({
@@ -1605,13 +1669,19 @@ function EditorForm({
       data.url = draft.url;
       data.confirmed = draft.confirmed === true;
     }
-    const addChild = (e.nativeEvent as SubmitEvent).submitter?.hasAttribute(
-      "data-add-subtask",
+    void onSave(
+      data,
+      creationId,
+      subtasks.flatMap((child) =>
+        child.title
+          .split(",")
+          .map((title, index) => ({
+            id: index === 0 ? child.id : newId(),
+            title: title.trim(),
+          }))
+          .filter((child) => child.title),
+      ),
     );
-    void onSave(data, creationId).then((saved) => {
-      if (saved && addChild && editor.record)
-        onAddSubtask({ ...editor.record, ...data } as Item);
-    });
   }
   return (
     <Dialog
@@ -1760,11 +1830,18 @@ function EditorForm({
                   ))}
               </select>
             </label>
-            {editor.record && (
+            {(editor.record || editor.entity === "items") && (
               <div className="subtask-editor">
                 <div className="section-label">
                   <h3>Subtasks</h3>
-                  <Button type="submit" variant="ghost" data-add-subtask>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={subtasks.length >= 24}
+                    onClick={() =>
+                      setSubtasks((old) => [...old, { id: newId(), title: "" }])
+                    }
+                  >
                     <Plus size={16} />
                     Add subtask
                   </Button>
@@ -1779,6 +1856,38 @@ function EditorForm({
                       {item.completed ? "✓" : "○"} {item.title}
                     </p>
                   ))}
+                {subtasks.map((child, index) => (
+                  <div className="subtask-draft" key={child.id}>
+                    <input
+                      autoFocus
+                      aria-label={`Subtask ${index + 1}`}
+                      placeholder="Subtask name"
+                      maxLength={200}
+                      value={child.title}
+                      onChange={(e) =>
+                        setSubtasks((old) =>
+                          old.map((row) =>
+                            row.id === child.id
+                              ? { ...row, title: e.target.value }
+                              : row,
+                          ),
+                        )
+                      }
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      aria-label={`Remove subtask ${index + 1}`}
+                      onClick={() =>
+                        setSubtasks((old) =>
+                          old.filter((row) => row.id !== child.id),
+                        )
+                      }
+                    >
+                      <X size={16} />
+                    </Button>
+                  </div>
+                ))}
                 <p className="helper">
                   Drag handles reorder tasks; drop in a row’s centre to nest.
                 </p>

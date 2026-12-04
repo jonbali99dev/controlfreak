@@ -18,7 +18,7 @@ type BatchContext =
     }
   | { kind: "import-undo"; sourceBatchId: string }
   | { kind: "mcp"; connectionId: string };
-const entities: Entity[] = ["projects", "lists", "items", "chats"];
+const entities: Entity[] = ["projects", "lists", "items", "chats", "notes"];
 export async function readWorkspace(db: D1Database): Promise<Workspace> {
   const results = await db.batch<Record<string, unknown>>([
     db.prepare("SELECT revision FROM workspace WHERE id=1"),
@@ -32,6 +32,7 @@ export async function readWorkspace(db: D1Database): Promise<Workspace> {
     lists: [],
     items: [],
     chats: [],
+    notes: [],
   };
   for (let i = 0; i < entities.length; i++)
     Object.assign(state, {
@@ -225,6 +226,20 @@ export async function applyBatch(
           JSON.stringify(row),
         ),
     );
+  for (const row of after.notes.filter((x) => touched.has(x.id)))
+    statements.push(
+      db
+        .prepare(
+          "INSERT INTO notes(id,revision,position,archived_at,data) VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,position=excluded.position,archived_at=excluded.archived_at,data=excluded.data",
+        )
+        .bind(
+          row.id,
+          row.revision,
+          row.position,
+          row.archivedAt,
+          JSON.stringify(row),
+        ),
+    );
   for (const row of after.chats.filter((x) => touched.has(x.id)))
     statements.push(
       db
@@ -292,5 +307,6 @@ function auditState(state: Workspace, touched: Set<string>): Workspace {
     lists: state.lists.filter((x) => touched.has(x.id)),
     items: state.items.filter((x) => touched.has(x.id)),
     chats: state.chats.filter((x) => touched.has(x.id)),
+    notes: state.notes.filter((x) => touched.has(x.id)),
   };
 }

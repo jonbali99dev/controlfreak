@@ -410,6 +410,21 @@ test("drags tasks to reorder and nest, then collapses subtasks", async ({
     "Alpha",
     "Gamma",
   ]);
+  const moving = await page
+    .locator(".task-tree")
+    .evaluate((tree) => tree.getAnimations({ subtree: true }).length);
+  expect(moving).toBeGreaterThanOrEqual(2);
+  await page
+    .locator(".task-tree")
+    .evaluateAll((trees) =>
+      Promise.all(
+        trees.flatMap((tree) =>
+          tree
+            .getAnimations({ subtree: true })
+            .map((animation) => animation.finished.catch(() => {})),
+        ),
+      ),
+    );
   const start = await page
     .getByRole("button", { name: "Drag Gamma", exact: true })
     .boundingBox();
@@ -541,15 +556,8 @@ test("edits task cards, adds subtasks and fits the date field on narrow phones",
     .getByLabel("Name", { exact: true })
     .fill("Saved while adding child");
   await page.getByRole("button", { name: "Add subtask", exact: true }).click();
-  await page
-    .getByRole("textbox", { name: "New task title", exact: true })
-    .fill("Child card");
-  await page
-    .getByRole("button", { name: "Save new task", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Cancel new task", exact: true })
-    .click();
+  await page.getByLabel("Subtask 1", { exact: true }).fill("Child card");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByRole("button", {
       name: "Collapse Saved while adding child",
@@ -732,7 +740,7 @@ test("opens a standalone overview with header sync and persistent text controls"
   );
   expect((manifest as { start_url: string }).start_url).toBe("/");
   await page.getByRole("button", { name: "To Do", exact: true }).click();
-  await expect(page.getByRole("navigation").getByRole("link")).toHaveCount(3);
+  await expect(page.getByRole("navigation").getByRole("link")).toHaveCount(4);
   await expect(
     page
       .getByRole("navigation")
@@ -809,6 +817,17 @@ test("dropping into the gap between tasks updates order without nesting", async 
   ]);
   await page.goto("/todo");
   await page.getByRole("button", { name: /^Gap list/ }).click();
+  await page
+    .locator(".task-tree")
+    .evaluateAll((trees) =>
+      Promise.all(
+        trees.flatMap((tree) =>
+          tree
+            .getAnimations({ subtree: true })
+            .map((animation) => animation.finished.catch(() => {})),
+        ),
+      ),
+    );
   const start = await page
     .getByRole("button", { name: "Drag Third gap", exact: true })
     .boundingBox();
@@ -884,14 +903,10 @@ test("overview and secondary project lists expose inline subtask entry", async (
     .getByRole("button", { name: "Edit Overview parent", exact: true })
     .click();
   await page.getByRole("button", { name: "Add subtask", exact: true }).click();
-  const input = page.getByRole("textbox", {
-    name: "New task title",
-    exact: true,
-  });
+  const input = page.getByLabel("Subtask 1", { exact: true });
   await expect(input).toBeFocused();
   await input.fill("Overview child");
-  await input.press("Enter");
-  await input.press("Escape");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Edit Overview child", exact: true }),
   ).toBeVisible();
@@ -921,6 +936,17 @@ test("dropping on the top of a task row nests rather than reordering", async ({
   ]);
   await page.goto("/todo");
   await page.getByRole("button", { name: /^Row nest/ }).click();
+  await page
+    .locator(".task-tree")
+    .evaluateAll((trees) =>
+      Promise.all(
+        trees.flatMap((tree) =>
+          tree
+            .getAnimations({ subtree: true })
+            .map((animation) => animation.finished.catch(() => {})),
+        ),
+      ),
+    );
   const start = await page
     .getByRole("button", { name: "Drag Source row", exact: true })
     .boundingBox();
@@ -1065,4 +1091,179 @@ test("project colour survives metadata edits and styles the matching tab", async
       (project) => project.id === "colour-project",
     )?.color,
   ).toBe("#f472b6");
+});
+
+test("creates subtasks inside editor and swipes tasks to delete", async ({
+  page,
+}) => {
+  await page.goto("/todo");
+  await page.getByRole("button", { name: "New list", exact: true }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Gesture checks");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByPlaceholder("What needs doing?").fill("Parent gesture");
+  await page.getByRole("button", { name: "Add item", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Edit Parent gesture", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Add subtask", exact: true }).click();
+  await page.getByLabel("Subtask 1", { exact: true }).fill("Child gesture");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Edit Child gesture", exact: true }),
+  ).toBeVisible();
+  const swipe = async (title: string, fraction: number, touch = false) => {
+    const row = page.locator("[data-task-id]").filter({
+      has: page.getByRole("button", { name: `Edit ${title}`, exact: true }),
+    });
+    const box = (await row.boundingBox())!;
+    if (touch) {
+      const cdp = await page.context().newCDPSession(page);
+      const y = box.y + box.height / 2;
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: box.x + box.width * 0.95, y, id: 1 }],
+      });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: box.x + box.width * (0.95 - fraction), y, id: 1 }],
+      });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      await cdp.detach();
+      return;
+    }
+    await page.mouse.move(box.x + box.width * 0.85, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(
+      box.x + box.width * (0.85 - fraction),
+      box.y + box.height / 2,
+      { steps: 8 },
+    );
+    await page.mouse.up();
+  };
+  await swipe("Child gesture", 0.3);
+  await expect(
+    page.getByRole("button", { name: "Delete Child gesture", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Delete Child gesture", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Edit Child gesture", exact: true }),
+  ).toHaveCount(0);
+  await swipe("Parent gesture", 0.65, true);
+  await expect(
+    page.getByRole("button", { name: "Edit Parent gesture", exact: true }),
+  ).toBeVisible();
+  await swipe("Parent gesture", 0.9, true);
+  await expect(
+    page.getByRole("button", { name: "Edit Parent gesture", exact: true }),
+  ).toHaveCount(0);
+});
+
+test("notes save recipes and checklists, switch views, and support undo before Push", async ({
+  page,
+}) => {
+  await page.goto("/notes");
+  await page.getByRole("button", { name: "New note", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Family recipe");
+  await page.getByLabel("Section", { exact: true }).fill("Recipes");
+  await page
+    .getByLabel("Note", { exact: true })
+    .fill("Mix flour and water.\nBake for twenty minutes.");
+  await page
+    .getByLabel("Checklist items", { exact: true })
+    .fill("Flour, Water, Salt");
+  await page
+    .getByRole("button", { name: "Add checklist items", exact: true })
+    .click();
+  await page
+    .getByRole("checkbox", { name: "Check Flour", exact: true })
+    .check();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".note-card")).toContainText("Family recipe");
+  await expect(page.locator(".note-card")).toContainText("☑ Flour");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.locator(".note-card")).toHaveCount(0);
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await expect(page.locator(".note-card")).toHaveCount(1);
+  await push(page);
+  await expect(
+    page.getByRole("button", { name: "Undo", exact: true }),
+  ).toBeDisabled();
+  await page.reload();
+  await page.locator(".note-card").click();
+  await expect(page.getByLabel("Note", { exact: true })).toHaveValue(
+    "Mix flour and water.\nBake for twenty minutes.",
+  );
+  await expect(
+    page.getByRole("checkbox", { name: "Check Flour", exact: true }),
+  ).toBeChecked();
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await expect(page.locator(".note-card")).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.locator(".note-card")).toHaveCount(1);
+  await page
+    .getByRole("button", { name: "Show notes as list", exact: true })
+    .click();
+  await expect(page.locator(".notes-list")).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  await page.screenshot({
+    path: "test-results/notes-list-phone.png",
+    fullPage: true,
+  });
+  await page
+    .getByRole("button", { name: "Show notes as cards", exact: true })
+    .click();
+  const columns = await page
+    .locator(".notes-grid")
+    .evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(" ").length);
+  expect(columns).toBe(2);
+  await page.screenshot({
+    path: "test-results/notes-cards-phone.png",
+    fullPage: true,
+  });
+});
+
+test("comma separated subtasks undo and redo as one edit", async ({ page }) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "comma-children-list",
+      data: { title: "Comma children", kind: "todo" },
+    },
+    {
+      op: "items.create",
+      id: "comma-parent",
+      data: { title: "Comma parent", listId: "comma-children-list" },
+    },
+  ]);
+  await page.goto("/todo");
+  await page.getByRole("button", { name: /^Comma children/ }).click();
+  await page
+    .getByRole("button", { name: "Edit Comma parent", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Add subtask", exact: true }).click();
+  await page
+    .getByLabel("Subtask 1", { exact: true })
+    .fill("One child, Two child, Three child");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Edit Two child", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Edit Two child", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Edit Three child", exact: true }),
+  ).toBeVisible();
 });

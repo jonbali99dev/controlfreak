@@ -28,7 +28,7 @@ beforeAll(async () => {
     d1Databases: ["DB"],
   });
   db = (await mf.getD1Database("DB")) as unknown as D1Database;
-  for (const file of ["0001_lists.sql", "0002_imports.sql"])
+  for (const file of ["0001_lists.sql", "0002_imports.sql", "0005_notes.sql"])
     await db.exec(
       (await readFile("migrations/" + file, "utf8"))
         .split("\n")
@@ -398,11 +398,13 @@ it("rejects a scoped append that sets position or completion", async () => {
         scoped,
         {
           version: 1,
-          operations: [{
-            op: "items.create",
-            id: "scoped-item",
-            data: { title: "Scoped", listId: "groceries", ...extra },
-          }],
+          operations: [
+            {
+              op: "items.create",
+              id: "scoped-item",
+              data: { title: "Scoped", listId: "groceries", ...extra },
+            },
+          ],
         },
         "forbidden-field",
       ),
@@ -411,27 +413,39 @@ it("rejects a scoped append that sets position or completion", async () => {
   expect((await readWorkspace(db)).items).toEqual([]);
 });
 it("appends scoped additions after existing items in request order", async () => {
-  await applyBatch(db, owner, {
-    version: 1,
-    operations: [{
-      op: "items.create",
-      id: "existing-item",
-      data: { title: "Existing", listId: "groceries", position: 12 },
-    }],
-  }, "existing");
+  await applyBatch(
+    db,
+    owner,
+    {
+      version: 1,
+      operations: [
+        {
+          op: "items.create",
+          id: "existing-item",
+          data: { title: "Existing", listId: "groceries", position: 12 },
+        },
+      ],
+    },
+    "existing",
+  );
   const scoped: Actor = {
     id: "connection",
     scopes: ["shopping:add"],
     allowedListIds: ["groceries"],
   };
-  await applyBatch(db, scoped, {
-    version: 1,
-    operations: ["Milk", "Eggs"].map((title, index) => ({
-      op: "items.create",
-      id: "scoped-" + index,
-      data: { title, listId: "groceries" },
-    })),
-  }, "scoped-append");
+  await applyBatch(
+    db,
+    scoped,
+    {
+      version: 1,
+      operations: ["Milk", "Eggs"].map((title, index) => ({
+        op: "items.create",
+        id: "scoped-" + index,
+        data: { title, listId: "groceries" },
+      })),
+    },
+    "scoped-append",
+  );
   const { items } = await readWorkspace(db);
   expect(items.map(({ title, position }) => [title, position])).toEqual([
     ["Existing", 12],

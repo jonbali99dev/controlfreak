@@ -17,8 +17,9 @@ Production and the previous app have independent databases. Use the production h
 ## App and data paths
 
 - `src/worker/index.ts` routes app APIs, static assets and auth. In passkey mode, the public login shell and its three assets support enrollment and login. Worker-first Static Assets protect the private app shell, bundles and manifests behind the owner session.
-- `/todo`, `/projects`, `/shopping` and `/` share one workspace. The first three routes have individual phone home screen entry points. The browser keeps a local draft queue and sends owner mutations to `/api/v1/batches` with a stable idempotency key.
+- `/todo`, `/projects`, `/shopping`, `/notes` and `/` share one workspace. The first three routes have individual phone home screen entry points. The browser keeps a local draft queue and sends owner mutations to `/api/v1/batches` with a stable idempotency key.
 - `src/domain/contracts.ts`, `src/domain/lists.ts` and `src/domain/selectors.ts` define record shapes, validate operations and enforce hierarchy and visibility. `src/worker/service.ts` applies revision-guarded mutations and stores receipts and an audit trail. `migrations/` owns D1 schema history. Use all migrations in order for an empty database.
+- `/notes` stores permanent text and checklists, grouped by section, with two-column cards or a list view. Notes use the same private batch API and local undo/redo queue. Apply `migrations/0005_notes.sql` before deploying the Notes-capable Worker.
 - Projects carry a short code, goal, stack, repository, deployment and handoff. Task lists, sublists and chat links can be edited in the app or through the Cloudflare Workflow. Chat links need the actual conversation URL and confirmation. `docs/interface-design.md` records the phone layout and interaction conventions.
 - `src/worker/passkeys.ts` handles the owner WebAuthn credential and session. The production origin and RP ID are the exact production hostname. A new hostname requires enrollment on that hostname. Setup authorization is one-use and expires after one hour. Save the new offline recovery code in a password manager. Recovery invalidates earlier owner sessions and connector grants.
 
@@ -44,7 +45,9 @@ Use `docs/handoffs/project-port-pilot.md` and the [Cloud Handbook project regist
 
 ## Release and recovery
 
-The production Worker without standalone MCP is version `b7fe2333-ca9b-482a-a3f2-e0e72739be19`, deployment `2b95a1e3-a7f7-4e14-8f13-54359f448ee8`. The production package omits MCP and OAuth KV bindings. The Cloudflare Workflow uses the same Worker entry point and main D1. Avoid rolling back to a version with standalone MCP enabled.
+Latest production release: source `a99ee92`, Worker version `4bef8f05-7957-4b60-99b2-bae522aac49e`, deployment `ab13b494-f497-491c-892c-0ddd42e0a126` (4 December 2026). Adds seven-day passkey sessions, subtask entry within the editor, swipe deletion and task motion feedback. [Release evidence](docs/handoffs/2026-12-04-task-interactions.md) records checks and live HTTP verification limits. Existing D1/passkey configuration and the chat Workflow are preserved.
+
+The preceding production Worker without standalone MCP is version `b7fe2333-ca9b-482a-a3f2-e0e72739be19`, deployment `2b95a1e3-a7f7-4e14-8f13-54359f448ee8`. The production package omits MCP and OAuth KV bindings. The Cloudflare Workflow uses the same Worker entry point and main D1. Avoid rolling back to a version with standalone MCP enabled.
 
 The live commands were introduced on Worker version `6a46b8ab-e067-4ffd-8859-9511e461ba31`, deployment `1f4d4fdd-703a-43a2-a854-12c85ce178ab`, from commit `a8f7705` ([PR #11](https://github.com/jonbali99dev/controlfreak/pull/11)). Production uses only the main D1 binding and the registered `controlfreak-control` Workflow. No D1 migration was needed.
 

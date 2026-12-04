@@ -41,6 +41,17 @@ const common = {
   position: z.number().int().min(0).max(1000000).default(0),
 };
 const fields = {
+  notes: z
+    .object({
+      ...common,
+      body: z.string().max(8000).default(""),
+      section: z.string().trim().max(80).default(""),
+      checklist: z
+        .array(z.object({ id, text: text, checked: z.boolean() }).strict())
+        .max(80)
+        .default([]),
+    })
+    .strict(),
   projects: z
     .object({
       ...common,
@@ -148,6 +159,7 @@ function validateState(state: Workspace) {
     ...state.lists,
     ...state.items,
     ...state.chats,
+    ...(state.notes ?? []),
   ]) {
     if (ids.has(row.id)) throw new ActionError("DUPLICATE_ID");
     ids.add(row.id);
@@ -238,7 +250,7 @@ export function applyOperations(
   const ownerWrite = actor.scopes.includes("workspace:write");
   if (ownerWrite) validateBatch(input);
   else authorizeOperations(original, actor, input);
-  const state = structuredClone(original);
+  const state = structuredClone({ ...original, notes: original.notes ?? [] });
   input.operations.forEach((op, index) => {
     try {
       const [entity, action] = op.op.split(".") as [Entity, string];

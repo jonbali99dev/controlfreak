@@ -17,7 +17,10 @@ beforeAll(async () => {
   });
   db = (await mf.getD1Database("DB")) as unknown as D1Database;
   await db.exec(
-    (await readFile("migrations/0001_lists.sql", "utf8"))
+    (
+      (await readFile("migrations/0001_lists.sql", "utf8")) +
+      (await readFile("migrations/0005_notes.sql", "utf8"))
+    )
       .split("\n")
       .filter((x) => !x.startsWith("--"))
       .join(" "),
@@ -220,4 +223,60 @@ it("reconciles an identical retry whose receipt lookup overlaps a commit", async
   expect(await applyBatch(racingDb, actor, batch, "receipt-race-key")).toEqual(
     committed,
   );
+});
+
+it("persists notes and checklists with revision guards and exact retries", async () => {
+  const batch = {
+    version: 1 as const,
+    operations: [
+      {
+        op: "notes.create" as const,
+        id: "recipe-note",
+        data: {
+          title: "Bread",
+          body: "Mix and bake",
+          section: "Recipes",
+          checklist: [{ id: "flour", text: "Flour", checked: true }],
+        },
+      },
+    ],
+  };
+  const receipt = await applyBatch(db, actor, batch, "note-create");
+  expect(await applyBatch(db, actor, batch, "note-create")).toEqual(receipt);
+  const note = (await readWorkspace(db)).notes.find(
+    (row) => row.id === "recipe-note",
+  )!;
+  expect(note.checklist[0].checked).toBe(true);
+  await applyBatch(
+    db,
+    actor,
+    {
+      version: 1,
+      operations: [
+        {
+          op: "notes.update",
+          id: note.id,
+          expectedRevision: note.revision,
+          data: { body: "Rest before baking" },
+        },
+      ],
+    },
+    "note-edit",
+  );
+  await expect(
+    applyBatch(
+      db,
+      actor,
+      {
+        version: 1,
+        operations: [
+          { op: "notes.archive", id: note.id, expectedRevision: note.revision },
+        ],
+      },
+      "note-stale",
+    ),
+  ).rejects.toThrow("REVISION_CONFLICT");
+  expect(
+    (await readWorkspace(db)).notes.find((row) => row.id === note.id)?.body,
+  ).toBe("Rest before baking");
 });

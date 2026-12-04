@@ -35,3 +35,11 @@ Edits appear immediately. Manual push and optional 90-second idle batching persi
 Lists and projects may have an assigned colour. Put a small rainbow block beside the actual list/project heading, including All tasks sections, never inside the tab selector. Tapping opens exactly 32 swatches in an 8-column by 4-row grid (eight rainbow hues across four strengths), plus Remove colour. Apply the chosen background to the header and its corresponding list/project/sublist tab block. Choose black or white text by measured contrast, at least 4.5:1, and propagate it to icons, action borders, counts and other elements within the coloured block. Keep the rest of the layout monochrome.
 
 Assignments persist in the existing list/project JSON through the local draft queue and batch API; no SQL migration is needed. Unassigned and legacy records remain neutral and show the rainbow trigger.
+
+## 4 December interaction refinements
+
+Keep neutral selected tabs visibly selected with a restrained moving shine; assigned colours remain solid. Red is also used for destructive swipe actions. Swipe rows resist travel beyond the revealed action, snap back on short swipes and require a deliberate long pull to delete. Animate the entire swipe container during reordering so sibling rows visibly make room, respecting reduced motion.
+
+Undo and redo are icon-only header actions beside Push. They operate on local edit groups before a request is sent, including deletions; push/retry identity must remain immutable. The history boundary resets at Push. Comma-separated entry applies to subtasks as well as main tasks.
+
+Notes is the rightmost bottom navigation destination. It stores permanent text and optional checklist items, grouped by an optional section. Offer two-column cards on mobile and a sectioned list alternative, preserving the shared typography and square controls. Notes save through the private draft queue and batch API. Keep the paintbrush visible on neutral/black surfaces. Task-add buttons retain comfortable hit targets with a smaller visible square.

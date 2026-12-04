@@ -7,7 +7,7 @@ description: Read and update ControlFreak notes, checklists, tasks, shopping, li
 
 Use the existing Cloudflare connector and production Workflow `controlfreak-control` (Worker `controlfreak`, class `ControlfreakControl`). It shares the app database. Standalone `/mcp` is retired. For routine content work, do not inspect D1, download source, redeploy or install another connector.
 
-Read [the pull and update protocols](../../../docs/control-protocols.md) for the action matrix, schemas, error handling and verified notes compatibility. These supersede older four-entity instructions. Production notes support was verified on 2026-12-04; repository runtime source was behind production. Never deploy older source over the notes release.
+Read [the pull and update protocols](../../../docs/control-protocols.md) for the action matrix, schemas, error handling and verified notes compatibility. These supersede older four-entity instructions. Production notes support was verified on 2026-12-04. The deployed Notes source (1898d35) is now integrated with these protocols. Never deploy a pre-notes validator over saved notes.
 
 ## Smallest reliable operation
 
