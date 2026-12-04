@@ -29,8 +29,8 @@ The `controlfreak-control` Workflow runs the `ControlfreakControl` entry point o
 Use the [ControlFreak skill](.agents/skills/controlfreak/SKILL.md) with the Cloudflare connector. It calls the [Workflows REST API](https://developers.cloudflare.com/workflows/build/trigger-workflows/) and reads the result. The entry point accepts three version 1 commands:
 
 - `sweep` returns the current workspace revision, Sydney-date counts and up to 15 open items with dates, list names and record revisions. It excludes completed or hidden items and prioritizes overdue and due-today work. A sweep reads saved state at invocation.
-- `read` returns paged project, list, item or chat records with ID and parent filters.
-- `apply` creates, updates, archives and restores tasks, lists, projects and chat links through the shared operation schema. There is no ControlFreak review step. A successful output includes the saved receipt. Reading again after the receipt sees the committed state.
+- `read` returns paged note, project, list, item or chat records with ID and supported parent filters. See the [pull/update protocols](docs/control-protocols.md) for the verified deployed notes contract and source drift warning.
+- `apply` creates, updates, archives and restores notes, tasks, lists, projects and chat links through the shared operation schema. There is no ControlFreak review step. A successful output includes the saved receipt. Reading again after the receipt sees the committed state.
 
 The Cloudflare account authorizes workflow starts. The web app uses owner passkey sign-in. ChatGPT decides which connector actions to surface and when to ask for confirmation. Use this workflow in Dot only where the Cloudflare connector is available. This path is on demand and does not schedule chat messages.
 

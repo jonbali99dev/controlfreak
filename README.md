@@ -3,6 +3,7 @@
 Private phone-first task, project, and shopping lists. ChatGPT and Dot are the intended day-to-day assistants. Codex is for building and maintaining the project.
 
 - [Production structure and operating guide](STRUCTURE.md)
+- [Cloudflare pull and update protocols, including notes](docs/control-protocols.md)
 - [Interface design reference](docs/interface-design.md)
 - [Interface restructure and saving behavior](docs/handoffs/interface-restructure.md)
 - [Product brief and decisions](docs/product-brief.md)
