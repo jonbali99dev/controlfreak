@@ -67,6 +67,8 @@ Use `docs/handoffs/project-port-pilot.md` and the [Cloud Handbook project regist
 
 ## Release and recovery
 
+The live commands are deployed on Worker version `6a46b8ab-e067-4ffd-8859-9511e461ba31`, deployment `1f4d4fdd-703a-43a2-a854-12c85ce178ab`, from commit `a8f7705` ([PR #11](https://github.com/jonbali99dev/controlfreak/pull/11)). Production uses only the main D1 binding and the registered `controlfreak-control` Workflow. No D1 migration was needed.
+
 The earlier reviewed inbox used Worker version `f1062e22-3c2d-43dc-a0e3-742a3a881a01` in deployment `9d61a24e-d462-47b1-86ea-6ebd18a5580e` from commit `667d5ff` ([PR #10](https://github.com/jonbali99dev/controlfreak/pull/10)). Its migration ran only against the dedicated inbox D1.
 
 The consent fix is Worker version `b9c41f79-3561-4e0c-a8e1-57a47e3f1fb2` in deployment `e070f632-63c0-4ee5-a8a0-05bb0cbb8178` from commit `ba46cb2`. It makes the full workspace choice visible even when ChatGPT requests only its initial read scope.
