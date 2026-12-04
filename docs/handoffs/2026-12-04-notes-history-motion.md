@@ -14,3 +14,13 @@ New migration: `0005_notes.sql`, an additive notes table/index. Apply it to the 
 Reference reviewed: https://ui.shadcn.com/docs/components/drawer . Kept the project's existing Radix Dialog/Button primitives rather than introducing a whole modal drawer for row actions; the resistance/snap behavior is a small local gesture implementation.
 
 Verification: `npm run check` passed lint, TypeScript, 64 Worker/unit tests and production build. Full E2E suite passed 38/38, including two animated siblings during keyboard reorder, touch resistance (65% pull does not delete; deliberate long pull does), queue history boundaries, comma-separated subtask undo/redo, Notes checklist/section persistence across Push/reload and card/list layouts at 320px. Phone screenshots inspected. Deployment evidence follows.
+
+## Staged production release — awaiting explicit deployment approval
+
+Source commit `1898d35`. Final production build passed three focused browser regressions (Notes/undo persistence, resistant touch delete, comma-separated subtasks); final lint/typecheck also pass. Production package contains 15 assets; three upload buckets completed successfully.
+
+The additive `0005_notes.sql` table and index were applied to production D1 `52b8ded6-da36-4015-a24a-c1de5dcfb0b7` successfully. This production database has no `d1_migrations` tracker; the direct API application is recorded here. No existing tables or owner records were changed.
+
+Activation PUT was rejected by automatic approval review: it requires explicit permission for this second feature batch and does not treat the earlier batch's “Deploy” as authorization for it. No retry or workaround was attempted. The live version remains `4bef8f05-7957-4b60-99b2-bae522aac49e`, deployment `ab13b494-f497-491c-892c-0ddd42e0a126`. User approval to activate this new batch is pending. The empty Notes table is compatible with the currently running app; Notes routes and commands are not live until activation.
+
+Resume after approval: reuse `/tmp/controlfreak-production.json` and the asset completion token only if still valid; otherwise create a new asset session/upload with that manifest. Activate the package on Worker `controlfreak`, preserving current production passkey settings, main D1, worker-first assets and disabled preview aliases. Read back bindings/deployment and run a Workflow `read` smoke test for entity `notes`. Public HTTP checks remain blocked by this task's network policy unless production hostname access is separately enabled. No authenticated owner session or physical iPhone verification is claimed.
