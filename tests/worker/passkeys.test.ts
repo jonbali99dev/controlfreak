@@ -38,6 +38,7 @@ beforeAll(async () => {
     "0001_lists.sql",
     "0002_imports.sql",
     "0003_passkeys.sql",
+    "0005_notes.sql",
   ])
     await db.exec(
       (await readFile("migrations/" + name, "utf8"))

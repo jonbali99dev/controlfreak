@@ -11,7 +11,7 @@ export interface Actor {
   scopes: Scope[];
   allowedListIds?: string[];
 }
-export type Entity = "projects" | "lists" | "items" | "chats";
+export type Entity = "projects" | "lists" | "items" | "chats" | "notes";
 export interface BaseRecord {
   id: string;
   title: string;
@@ -49,12 +49,18 @@ export interface Chat extends BaseRecord {
   url: string;
   confirmed: boolean;
 }
+export interface Note extends BaseRecord {
+  body: string;
+  section: string;
+  checklist: { id: string; text: string; checked: boolean }[];
+}
 export interface Workspace {
   revision: number;
   projects: Project[];
   lists: List[];
   items: Item[];
   chats: Chat[];
+  notes: Note[];
 }
 export type Operation =
   | { op: `${Entity}.create`; id: string; data: Record<string, unknown> }

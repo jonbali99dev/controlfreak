@@ -5,6 +5,7 @@ export const emptyWorkspace = (): Workspace => ({
   lists: [],
   items: [],
   chats: [],
+  notes: [],
 });
 const sydneyFormatter = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Australia/Sydney",
