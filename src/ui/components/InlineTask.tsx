@@ -25,7 +25,7 @@ export function InlineTask({
           aria-label="New task title"
           placeholder="Task title"
           value={title}
-          maxLength={200}
+          maxLength={2000}
           autoComplete="off"
           enterKeyHint="done"
           onChange={(event) => onChange(event.target.value)}

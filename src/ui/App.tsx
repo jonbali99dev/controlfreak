@@ -1,3 +1,5 @@
+import { ListSections } from "./components/ListSections";
+import { usePullRefresh } from "./lib/use-pull-refresh";
 import { Notes } from "./components/Notes";
 import {
   useCallback,
@@ -112,6 +114,13 @@ export function App() {
   const [autoPush, setAutoPush] = useState(
     () => sessionStorage.getItem("cf-auto-push") !== "off",
   );
+  const [floatingOpen, setFloatingOpen] = useState(() => {
+    try {
+      return localStorage.getItem("cf-floating-open") !== "off";
+    } catch {
+      return true;
+    }
+  });
   const loadSequence = useRef(0);
   const [today, setToday] = useState(() => sydneyToday());
   useEffect(() => {
@@ -319,6 +328,47 @@ export function App() {
       if (!queue.current?.dirty) await load();
     }
   }, [load, persist]);
+  const refreshWorkspace = useCallback(async () => {
+    if (pushing.current) return;
+    if (queue.current?.dirty) {
+      await pushChanges();
+      return;
+    }
+    await load();
+  }, [load, pushChanges]);
+  const { distance: pullDistance, refreshing } = usePullRefresh(
+    refreshWorkspace,
+    Boolean(
+      editor || importOpen || colourTarget || noteEditing || busy || !loaded,
+    ),
+  );
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.key.toLowerCase() === "r" &&
+        !event.shiftKey
+      ) {
+        event.preventDefault();
+        void refreshWorkspace();
+      }
+    };
+    const leaving = () => {
+      if (queue.current?.dirty)
+        sessionStorage.setItem("cf-refresh-push", "yes");
+    };
+    window.addEventListener("keydown", key);
+    window.addEventListener("pagehide", leaving);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("pagehide", leaving);
+    };
+  }, [refreshWorkspace]);
+  useEffect(() => {
+    if (!loaded || sessionStorage.getItem("cf-refresh-push") !== "yes") return;
+    sessionStorage.removeItem("cf-refresh-push");
+    if (queue.current?.dirty) void pushChanges();
+  }, [loaded, pushChanges]);
   useEffect(() => {
     const active = () => {
       activity.current = Date.now();
@@ -550,25 +600,32 @@ export function App() {
         }}
       />
     ) : null;
-  const taskTree = (items: Item[], listId?: string) => (
+  const taskTree = (items: Item[], listId?: string, badges = false) => (
     <>
-      {inlineEntry(
-        listId ??
-          (inlineTask &&
-          (items.some((item) => item.listId === inlineTask.listId) ||
-            (view === "projects" &&
-              activeLists.some(
-                (list) =>
-                  list.id === inlineTask.listId &&
-                  list.projectId === project?.id,
-              )))
-            ? inlineTask.listId
-            : undefined),
-      )}
+      {!badges &&
+        inlineEntry(
+          listId ??
+            (inlineTask &&
+            (items.some((item) => item.listId === inlineTask.listId) ||
+              (view === "projects" &&
+                activeLists.some(
+                  (list) =>
+                    list.id === inlineTask.listId &&
+                    list.projectId === project?.id,
+                )))
+              ? inlineTask.listId
+              : undefined),
+        )}
       <TaskTree
         items={items}
         lists={state.lists}
         today={today}
+        sourceItems={state.items}
+        showListBadges={badges}
+        onListNavigate={(id) => {
+          setSelected(id);
+          setFilter("all");
+        }}
         onEdit={(item) => setEditor({ entity: "items", record: item })}
         onComplete={(item) => void completeItem(item)}
         onDelete={(item) => archiveRecord("items", item)}
@@ -618,13 +675,51 @@ export function App() {
     </>
   );
   const selectedLists = actualSelected
-    ? activeLists.filter((x) => x.parentId === actualSelected.id)
+    ? activeLists.filter(
+        (x) => x.parentId === actualSelected.id && x.showAsTab !== false,
+      )
     : [];
+  const matchesDate = (item: Item) =>
+    filter === "all" ||
+    (filter === "timed" ? Boolean(item.dueDate) : !item.dueDate);
+  const looseListIds = new Set(
+    activeLists
+      .filter(
+        (list) =>
+          list.showAsTab === false ||
+          activeLists.some(
+            (parent) =>
+              parent.id === list.parentId && parent.showAsTab === false,
+          ),
+      )
+      .map((list) => list.id),
+  );
+  const priorityItems = currentItems.filter(
+    (item) =>
+      !item.completed && matchesDate(item) && (item.urgent || item.dueDate),
+  );
+  const looseItems = currentItems.filter(
+    (item) =>
+      !item.completed &&
+      matchesDate(item) &&
+      !item.urgent &&
+      !item.dueDate &&
+      looseListIds.has(item.listId),
+  );
   const colourRecord = colourTarget
     ? state[colourTarget.entity].find((row) => row.id === colourTarget.id)
     : undefined;
   return (
     <div className={`shell ${view === "home" ? "home-shell" : ""}`}>
+      {(pullDistance > 0 || refreshing) && (
+        <div className="pull-refresh" role="status">
+          {refreshing
+            ? "Pushing & refreshing…"
+            : pullDistance >= 70
+              ? "Release to refresh"
+              : "Pull to refresh"}
+        </div>
+      )}
       <header className="brand">
         <a
           href="/"
@@ -684,6 +779,16 @@ export function App() {
             </Button>
             {accountOpen && (
               <div className="account-menu">
+                <Button
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    setAccountOpen(false);
+                    void refreshWorkspace();
+                  }}
+                >
+                  Refresh
+                </Button>
                 <Button
                   variant="ghost"
                   onClick={() => {
@@ -1088,7 +1193,7 @@ export function App() {
                     </span>
                   </button>
                   {activeLists
-                    .filter((x) => !x.parentId)
+                    .filter((x) => !x.parentId && x.showAsTab !== false)
                     .map((list) => (
                       <button
                         key={list.id}
@@ -1112,70 +1217,24 @@ export function App() {
                     New list
                   </Button>
                 </div>
-                {actualSelected && (
+                {actualSelected && !actualSelected.parentId && (
                   <div className="list-tools">
-                    <strong>{actualSelected.title}</strong>
-                    <div>
-                      <Button
-                        variant="ghost"
-                        aria-label="Edit list"
-                        onClick={() =>
-                          setEditor({ entity: "lists", record: actualSelected })
-                        }
-                      >
-                        <SlidersHorizontal size={16} />
-                      </Button>
-                      {!actualSelected.parentId && (
-                        <Button
-                          variant="ghost"
-                          onClick={() =>
-                            setEditor({
-                              entity: "lists",
-                              defaults: {
-                                kind,
-                                parentId: actualSelected.id,
-                                projectId: actualSelected.projectId,
-                              },
-                            })
-                          }
-                        >
-                          <Plus size={16} />
-                          New sublist
-                        </Button>
-                      )}
-                      <Button
-                        variant="ghost"
-                        aria-label="Move list left"
-                        onClick={() =>
-                          void reorder(
-                            "lists",
-                            actualSelected,
-                            -1,
-                            activeLists.filter(
-                              (x) => x.parentId === actualSelected.parentId,
-                            ),
-                          )
-                        }
-                      >
-                        <ArrowUp size={16} />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        aria-label="Move list right"
-                        onClick={() =>
-                          void reorder(
-                            "lists",
-                            actualSelected,
-                            1,
-                            activeLists.filter(
-                              (x) => x.parentId === actualSelected.parentId,
-                            ),
-                          )
-                        }
-                      >
-                        <ArrowDown size={16} />
-                      </Button>
-                    </div>
+                    <Button
+                      variant="ghost"
+                      onClick={() =>
+                        setEditor({
+                          entity: "lists",
+                          defaults: {
+                            kind,
+                            parentId: actualSelected.id,
+                            projectId: actualSelected.projectId,
+                          },
+                        })
+                      }
+                    >
+                      <Plus size={16} />
+                      New sublist
+                    </Button>
                   </div>
                 )}
                 {selectedLists.length > 0 && (
@@ -1193,27 +1252,29 @@ export function App() {
                     ))}
                   </div>
                 )}
-                <form className="quick-entry" onSubmit={addQuick}>
-                  <Plus size={21} />
-                  <input
-                    aria-label="New item"
-                    placeholder={
-                      view === "shopping"
-                        ? "Add something to buy…"
-                        : "What needs doing?"
-                    }
-                    value={quick}
-                    onChange={(e) => setQuick(e.target.value)}
-                    maxLength={2000}
-                  />
-                  <Button
-                    size="icon"
-                    aria-label="Add item"
-                    disabled={!quick.trim()}
-                  >
-                    <ArrowUpRight size={20} />
-                  </Button>
-                </form>
+                {selected === "all" && (
+                  <form className="quick-entry" onSubmit={addQuick}>
+                    <Plus size={21} />
+                    <input
+                      aria-label="New item"
+                      placeholder={
+                        view === "shopping"
+                          ? "Add something to buy…"
+                          : "What needs doing?"
+                      }
+                      value={quick}
+                      onChange={(e) => setQuick(e.target.value)}
+                      maxLength={2000}
+                    />
+                    <Button
+                      size="icon"
+                      aria-label="Add item"
+                      disabled={!quick.trim()}
+                    >
+                      <ArrowUpRight size={20} />
+                    </Button>
+                  </form>
+                )}
                 {destination && selected === "all" && (
                   <p className="entry-caption">To {destination.title}</p>
                 )}
@@ -1247,66 +1308,127 @@ export function App() {
                     </p>
                   </div>
                 ) : (
-                  activeLists
-                    .filter(
-                      (list) =>
-                        selected === "all" ||
-                        list.id === selected ||
-                        list.parentId === selected,
-                    )
-                    .map((list) => {
-                      const items = currentItems.filter(
-                        (item) =>
-                          item.listId === list.id &&
-                          (filter === "all" ||
-                            (filter === "timed"
-                              ? item.dueDate
-                              : !item.dueDate)),
-                      );
-                      return (
-                        <section
-                          key={list.id}
-                          data-list-id={list.id}
-                          className="task-section"
-                        >
-                          <div
-                            className={`section-label ${colourClass(list.color)}`}
-                            style={colourStyle(list.color)}
+                  <>
+                    {selected === "all" && view === "todo" && (
+                      <>
+                        <section className="floating-tasks">
+                          <button
+                            className="overview-toggle"
+                            aria-expanded={floatingOpen}
+                            onClick={() => {
+                              setFloatingOpen(!floatingOpen);
+                              try {
+                                localStorage.setItem(
+                                  "cf-floating-open",
+                                  floatingOpen ? "off" : "on",
+                                );
+                              } catch {
+                                /* Optional preference. */
+                              }
+                            }}
                           >
-                            <div className="heading-title">
-                              <h2>{list.title}</h2>
-                              <ColourTrigger
-                                title={list.title}
-                                value={list.color}
-                                onClick={() =>
-                                  setColourTarget({
-                                    entity: "lists",
-                                    id: list.id,
-                                  })
-                                }
-                              />
-                            </div>
-                            <div className="section-actions">
-                              <span>
-                                {items.filter((item) => !item.completed).length}
-                              </span>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label={`Add item to ${list.title}`}
-                                onClick={() => addToList(list)}
-                              >
-                                <Plus size={18} />
-                              </Button>
-                            </div>
-                          </div>
-                          {taskTree(items, list.id)}
-                          {!items.length && inlineTask?.listId !== list.id && (
-                            <p className="group-empty">No items.</p>
+                            <ChevronRight
+                              size={16}
+                              className={floatingOpen ? "expanded" : ""}
+                            />
+                            Priority & loose tasks
+                          </button>
+                          {floatingOpen && (
+                            <>
+                              {priorityItems.length > 0 && (
+                                <>
+                                  <h2 className="overview-label">
+                                    Urgent & dated
+                                  </h2>
+                                  {taskTree(priorityItems, undefined, true)}
+                                </>
+                              )}
+                              {looseItems.length > 0 && (
+                                <>
+                                  <h2 className="overview-label">
+                                    Loose tasks
+                                  </h2>
+                                  {taskTree(looseItems, undefined, true)}
+                                </>
+                              )}
+                              {!priorityItems.length && !looseItems.length && (
+                                <p className="group-empty">
+                                  No priority or loose tasks.
+                                </p>
+                              )}
+                            </>
                           )}
                         </section>
-                      );
-                    })
+                      </>
+                    )}
+                    <ListSections
+                      lists={activeLists}
+                      selected={selected}
+                      scope={view}
+                      count={(list) =>
+                        currentItems.filter(
+                          (item) => item.listId === list.id && !item.completed,
+                        ).length
+                      }
+                      onAdd={addToList}
+                      onEdit={(list) =>
+                        setEditor({ entity: "lists", record: list })
+                      }
+                      onColour={(list) =>
+                        setColourTarget({ entity: "lists", id: list.id })
+                      }
+                      onMove={(source, target, after) => {
+                        const siblings = activeLists.filter(
+                          (list) =>
+                            list.parentId === source.parentId &&
+                            list.id !== source.id,
+                        );
+                        const index = siblings.findIndex(
+                          (list) => list.id === target.id,
+                        );
+                        if (index < 0) return;
+                        siblings.splice(index + (after ? 1 : 0), 0, source);
+                        void mutate(
+                          siblings.flatMap((list, position): Operation[] =>
+                            list.position === position
+                              ? []
+                              : [
+                                  {
+                                    op: "lists.update",
+                                    id: list.id,
+                                    expectedRevision: list.revision,
+                                    data: { position },
+                                  },
+                                ],
+                          ),
+                        );
+                      }}
+                      renderItems={(list) => {
+                        const items = currentItems.filter(
+                          (item) =>
+                            item.listId === list.id &&
+                            matchesDate(item) &&
+                            !(
+                              selected === "all" &&
+                              view === "todo" &&
+                              !item.completed &&
+                              (item.urgent ||
+                                item.dueDate ||
+                                looseListIds.has(item.listId))
+                            ),
+                        );
+                        return (
+                          <>
+                            {taskTree(items, list.id)}
+                            {!items.length &&
+                              inlineTask?.listId !== list.id && (
+                                <p className="group-empty">No items.</p>
+                              )}
+                          </>
+                        );
+                      }}
+                    />
+                  </>
                 )}
               </>
             )}
@@ -1653,6 +1775,7 @@ function EditorForm({
       }
     if (editor.entity === "lists") {
       data.kind = draft.kind || "todo";
+      data.showAsTab = draft.showAsTab !== false;
       data.parentId = draft.parentId || null;
       data.projectId = draft.projectId || null;
     }
@@ -1705,6 +1828,14 @@ function EditorForm({
         )}
         {editor.entity === "lists" && (
           <>
+            <label className="check-field">
+              <input
+                type="checkbox"
+                checked={draft.showAsTab !== false}
+                onChange={(e) => set("showAsTab", e.target.checked)}
+              />
+              Show as a list tab
+            </label>
             <label>
               Parent list
               <select

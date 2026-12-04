@@ -15,6 +15,22 @@ async function authenticate(
     },
   ]);
 }
+async function addInline(
+  page: import("@playwright/test").Page,
+  list: string,
+  title: string,
+) {
+  await page
+    .getByRole("button", { name: `Add item to ${list}`, exact: true })
+    .click();
+  await page.getByPlaceholder("Task title", { exact: true }).fill(title);
+  await page
+    .getByRole("button", { name: "Save new task", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Cancel new task", exact: true })
+    .click();
+}
 test.beforeEach(async ({ context }) => authenticate(context));
 test("sharesUpdatesAcrossEntryRoutes", async ({ page }) => {
   await page.goto("/todo");
@@ -27,8 +43,7 @@ test("sharesUpdatesAcrossEntryRoutes", async ({ page }) => {
   await page.getByRole("button", { name: "New sublist", exact: true }).click();
   await page.getByLabel("Name", { exact: true }).fill("Calls");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await page.getByPlaceholder("What needs doing?").fill("Call the workshop");
-  await page.getByRole("button", { name: "Add item", exact: true }).click();
+  await addInline(page, "Calls", "Call the workshop");
   await page
     .getByRole("button", { name: "Edit Call the workshop", exact: true })
     .click();
@@ -44,6 +59,10 @@ test("sharesUpdatesAcrossEntryRoutes", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^All tasks/ })).toContainText(
     "0",
   );
+  await page.getByRole("button", { name: /^House/ }).click();
+  await page
+    .getByRole("button", { name: "Expand list Calls", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Edit Call the workshop", exact: true })
     .click();
@@ -67,17 +86,18 @@ test("sharesUpdatesAcrossEntryRoutes", async ({ page }) => {
   await page.getByRole("button", { name: "New list", exact: true }).click();
   await page.getByLabel("Name", { exact: true }).fill("Groceries");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await page.getByPlaceholder("Add something to buy…").fill("Oats");
-  await page.getByRole("button", { name: "Add item", exact: true }).click();
+  await addInline(page, "Groceries", "Oats");
   await page
     .getByRole("checkbox", { name: "Complete Oats", exact: true })
     .click();
   await push(page);
   await page.reload();
+  await page.getByRole("button", { name: /^Groceries/ }).click();
   await expect(
     page.getByRole("checkbox", { name: "Complete Oats", exact: true }),
   ).toBeChecked();
   await page.goto("/todo");
+  await page.getByRole("button", { name: /^House/ }).click();
   await expect(
     page.getByText("Call the workshop", { exact: true }),
   ).toHaveCount(1);
@@ -195,7 +215,10 @@ test("retries a lost push response with the same key after reload", async ({
   await expect(page.getByRole("button", { name: /^Retry safe/ })).toHaveCount(
     1,
   );
-  await push(page);
+  await expect(
+    page.getByRole("button", { name: "Push changes", exact: true }),
+  ).toBeDisabled();
+  await expect.poll(() => keys.length).toBe(2);
   expect(keys[1]).toBe(keys[0]);
   expect(
     (await workspace(page)).lists.filter(
@@ -279,6 +302,10 @@ test("preserves a conflicting draft until explicitly discarded", async ({
     },
   ]);
   await page.goto("/todo");
+  await page
+    .locator(".tabs")
+    .getByRole("button", { name: /^Conflict/ })
+    .click();
   const checkbox = page.getByRole("checkbox", {
     name: "Complete Conflict item",
     exact: true,
@@ -323,6 +350,10 @@ test("ignores an older workspace read released after a successful save", async (
     },
   ]);
   await page.goto("/todo");
+  await page
+    .locator(".tabs")
+    .getByRole("button", { name: /^Read race/ })
+    .click();
   await expect(page.getByText("Read race item", { exact: true })).toBeVisible();
   let release!: () => void;
   let ready!: () => void;
@@ -491,8 +522,7 @@ test("adds comma-separated tasks immediately and saves once after idle", async (
   page.on("request", (request) => {
     if (request.url().endsWith("/batches")) writes++;
   });
-  await page.getByPlaceholder("What needs doing?").fill("One, Two, Three");
-  await page.getByRole("button", { name: "Add item", exact: true }).click();
+  await addInline(page, "Idle", "One, Two, Three");
   await expect(
     page.getByRole("button", { name: "Edit One", exact: true }),
   ).toBeVisible();
@@ -527,6 +557,10 @@ test("edits task cards, adds subtasks and fits the date field on narrow phones",
   ]);
   await page.goto("/todo");
   await page.setViewportSize({ width: 320, height: 740 });
+  await page
+    .locator(".tabs")
+    .getByRole("button", { name: /^Cards/ })
+    .click();
   await page
     .getByRole("button", { name: "Edit Card task", exact: true })
     .click();
@@ -612,10 +646,11 @@ test("keeps edits instant while a multi-batch push is in flight", async ({
   ]);
   await page.goto("/todo");
   await page.getByRole("button", { name: /^Flight/ }).click();
-  await page
-    .getByPlaceholder("What needs doing?")
-    .fill(Array.from({ length: 30 }, (_, i) => `Flight ${i}`).join(","));
-  await page.getByRole("button", { name: "Add item", exact: true }).click();
+  await addInline(
+    page,
+    "Flight",
+    Array.from({ length: 30 }, (_, i) => `Flight ${i}`).join(","),
+  );
   let release!: () => void;
   let started!: () => void;
   const blocked = new Promise<void>((resolve) => {
@@ -1100,8 +1135,7 @@ test("creates subtasks inside editor and swipes tasks to delete", async ({
   await page.getByRole("button", { name: "New list", exact: true }).click();
   await page.getByLabel("Name", { exact: true }).fill("Gesture checks");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await page.getByPlaceholder("What needs doing?").fill("Parent gesture");
-  await page.getByRole("button", { name: "Add item", exact: true }).click();
+  await addInline(page, "Gesture checks", "Parent gesture");
   await page
     .getByRole("button", { name: "Edit Parent gesture", exact: true })
     .click();
@@ -1266,4 +1300,365 @@ test("comma separated subtasks undo and redo as one edit", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Edit Three child", exact: true }),
   ).toBeVisible();
+});
+
+test("overview collapses lists, floats priority/untabbed tasks and remembers list sections", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "overview-root",
+      data: { title: "Overview root", kind: "todo", position: 100 },
+    },
+    {
+      op: "lists.create",
+      id: "overview-child",
+      data: {
+        title: "Overview child",
+        kind: "todo",
+        parentId: "overview-root",
+      },
+    },
+    {
+      op: "lists.create",
+      id: "overview-loose",
+      data: { title: "Untabbed overview", kind: "todo", showAsTab: false },
+    },
+    {
+      op: "items.create",
+      id: "overview-normal",
+      data: { title: "Normal overview task", listId: "overview-root" },
+    },
+    {
+      op: "items.create",
+      id: "overview-urgent",
+      data: {
+        title: "Urgent overview task",
+        listId: "overview-root",
+        urgent: true,
+      },
+    },
+    {
+      op: "items.create",
+      id: "overview-dated",
+      data: {
+        title: "Dated overview task",
+        listId: "overview-child",
+        dueDate: "2026-12-05",
+      },
+    },
+    {
+      op: "items.create",
+      id: "overview-loose-task",
+      data: { title: "Loose overview task", listId: "overview-loose" },
+    },
+    {
+      op: "items.create",
+      id: "overview-child-task",
+      data: { title: "Child overview task", listId: "overview-child" },
+    },
+  ]);
+  await page.goto("/todo");
+  await expect(
+    page.getByRole("button", {
+      name: "Expand list Overview root",
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    page.getByRole("button", {
+      name: "Edit Normal overview task",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", {
+      name: "Edit Urgent overview task",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Edit Dated overview task", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Edit Loose overview task", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.locator(".tabs").getByRole("button", { name: /^Untabbed overview/ }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Priority & loose tasks", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", {
+      name: "Edit Urgent overview task",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Priority & loose tasks", exact: true })
+    .click();
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  await page.screenshot({ path: "test-results/all-tasks-overview-phone.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page
+    .getByRole("button", { name: "Expand list Overview root", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", {
+      name: "Edit Normal overview task",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", {
+      name: "Expand list Overview child",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Add item to Overview root", exact: true })
+    .click();
+  await expect(
+    page.getByRole("textbox", { name: "New task title", exact: true }),
+  ).toHaveCount(1);
+  await page
+    .getByRole("button", { name: "Cancel new task", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Open list Overview child", exact: true })
+    .click();
+  await expect(page.getByPlaceholder("What needs doing?")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Edit Child overview task", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Collapse list Overview child", exact: true })
+    .click();
+  await page
+    .locator(".tabs")
+    .getByRole("button", { name: /^All tasks/ })
+    .click();
+  await page
+    .getByRole("button", { name: "Open list Overview child", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", {
+      name: "Expand list Overview child",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Open list Overview child", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", {
+      name: "Expand list Overview child",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  await page.screenshot({
+    path: "test-results/list-overview-phone.png",
+    fullPage: true,
+  });
+});
+
+test("list and sublist order persist and untabbed setting is editable", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "order-first",
+      data: { title: "Order first", kind: "todo", position: 50 },
+    },
+    {
+      op: "lists.create",
+      id: "order-second",
+      data: { title: "Order second", kind: "todo", position: 51 },
+    },
+    {
+      op: "lists.create",
+      id: "order-child-first",
+      data: {
+        title: "Child first",
+        kind: "todo",
+        parentId: "order-first",
+        position: 0,
+      },
+    },
+    {
+      op: "lists.create",
+      id: "order-child-second",
+      data: {
+        title: "Child second",
+        kind: "todo",
+        parentId: "order-first",
+        showAsTab: false,
+        position: 1,
+      },
+    },
+  ]);
+  await page.goto("/todo");
+  await page
+    .getByRole("button", { name: "Reorder list Order second", exact: true })
+    .press("ArrowUp");
+  await page
+    .locator(".tabs")
+    .getByRole("button", { name: /^Order first/ })
+    .click();
+  await expect(
+    page.locator(".sublists").getByRole("button", { name: /Child second/ }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Reorder list Child second", exact: true })
+    .press("ArrowUp");
+  await page
+    .getByRole("button", { name: "Edit list Order first", exact: true })
+    .click();
+  await page
+    .getByRole("checkbox", { name: "Show as a list tab", exact: true })
+    .uncheck();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await push(page);
+  await page.reload();
+  const data = await workspace(page);
+  expect(
+    data.lists.find((list) => list.id === "order-second")!.position,
+  ).toBeLessThan(
+    data.lists.find((list) => list.id === "order-first")!.position,
+  );
+  expect(
+    data.lists.find((list) => list.id === "order-child-second")!.position,
+  ).toBeLessThan(
+    data.lists.find((list) => list.id === "order-child-first")!.position,
+  );
+  expect(data.lists.find((list) => list.id === "order-first")!.showAsTab).toBe(
+    false,
+  );
+});
+
+test("pull refresh pushes before reading and retains a failed draft", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "refresh-list",
+      data: { title: "Refresh checks", kind: "todo" },
+    },
+  ]);
+  await page.goto("/todo");
+  await page
+    .locator(".tabs")
+    .getByRole("button", { name: /^Refresh checks/ })
+    .click();
+  await addInline(page, "Refresh checks", "Refresh saved task");
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/batches")) calls.push("push");
+    if (request.url().endsWith("/workspace")) calls.push("read");
+  });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: 180, y: 95, id: 1 }],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: 180, y: 265, id: 1 }],
+  });
+  await expect(page.getByRole("status")).toContainText("Release to refresh");
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await expect(
+    page.getByRole("button", { name: "Push changes", exact: true }),
+  ).toBeDisabled();
+  await expect.poll(() => calls).toContain("read");
+  expect(calls[0]).toBe("push");
+  expect(
+    (await workspace(page)).items.some(
+      (item) => item.title === "Refresh saved task",
+    ),
+  ).toBe(true);
+  await addInline(page, "Refresh checks", "Keep failed refresh");
+  await page.route("**/api/v1/batches", (route) => route.abort("failed"));
+  await page.getByRole("button", { name: "User menu", exact: true }).click();
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("changes are kept");
+  await expect(
+    page.getByRole("button", { name: "Edit Keep failed refresh", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Push changes", exact: true }),
+  ).toBeEnabled();
+});
+
+test("touch dragging reorders collapsed list sections", async ({ page }) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "touch-list-one",
+      data: { title: "Touch list one", kind: "todo", position: 900000 },
+    },
+    {
+      op: "lists.create",
+      id: "touch-list-two",
+      data: { title: "Touch list two", kind: "todo", position: 900001 },
+    },
+  ]);
+  await page.goto("/todo");
+  const handle = page.getByRole("button", {
+    name: "Reorder list Touch list two",
+    exact: true,
+  });
+  await handle.scrollIntoViewIfNeeded();
+  const source = await handle.boundingBox();
+  const target = await page
+    .locator('[data-list-header="touch-list-one"]')
+    .boundingBox();
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      {
+        x: source!.x + source!.width / 2,
+        y: source!.y + source!.height / 2,
+        id: 1,
+      },
+    ],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [
+      { x: target!.x + target!.width / 2, y: target!.y + 8, id: 1 },
+    ],
+  });
+  await expect(page.locator('[data-list-id="touch-list-one"]')).toHaveClass(
+    /list-drop-before/,
+  );
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await push(page);
+  const data = await workspace(page);
+  expect(
+    data.lists.find((list) => list.id === "touch-list-two")!.position,
+  ).toBeLessThan(
+    data.lists.find((list) => list.id === "touch-list-one")!.position,
+  );
 });

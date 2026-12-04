@@ -54,7 +54,7 @@ IDs match `^[a-zA-Z0-9_-]{1,80}$`; request IDs use the same characters, up to 10
 | --- | --- |
 | All | title: trimmed 1–200 characters (required on create); position: integer 0–1,000,000, default 0 |
 | notes | body: up to 8,000 characters, default empty; section: trimmed up to 80 characters, default empty; checklist: up to 80 `{id,text,checked}` objects; text trimmed 1–200, checked boolean; preserve stable unique row IDs |
-| lists | kind: todo/shopping (required create); nullable parentId/projectId; nullable color from the app's 32-colour palette |
+| lists | kind: todo/shopping (required create); showAsTab: boolean (default true, false keeps tasks in the overview without a list tab); nullable parentId/projectId; nullable color from the app's 32-colour palette |
 | items | listId (required create); nullable parentId; description up to 2,000; urgent boolean; nullable dueDate YYYY-MM-DD; quantity up to 80; completed boolean |
 | projects | code required create, `^[a-z][a-z0-9]{0,15}$`; goal up to 2,000; stack up to 1,000; repo/deployment/handoff empty or credential-free HTTPS URLs up to 2,048; activity boolean; nullable palette color |
 | chats | projectId and actual conversation url required create; confirmed:true; supported ChatGPT/Claude/Gemini hosts only; never fabricate URLs |

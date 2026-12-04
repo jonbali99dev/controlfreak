@@ -171,6 +171,10 @@ test("native passkey enrollment, replay denial, logout/login, recovery and shopp
   await page
     .getByRole("button", { name: "Open Controlfreak", exact: true })
     .click();
+  await page
+    .locator(".tabs")
+    .getByRole("button", { name: "Passkey groceries", exact: true })
+    .click();
   await expect(page.getByText("Passkey milk", { exact: true })).toHaveCount(1);
   await page.screenshot({
     path: "test-results/passkey-shopping.png",

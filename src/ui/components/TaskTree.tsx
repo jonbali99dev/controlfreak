@@ -12,7 +12,13 @@ export function TaskTree({
   onComplete,
   onDrop,
   onDelete,
+  showListBadges = false,
+  sourceItems = items,
+  onListNavigate,
 }: {
+  sourceItems?: Item[];
+  showListBadges?: boolean;
+  onListNavigate?: (id: string) => void;
   items: Item[];
   lists: List[];
   today: string;
@@ -73,7 +79,13 @@ export function TaskTree({
       void onDrop(current.source, current.target, current.mode);
   };
   const ordered = [...items].sort(
-    (a, b) => a.position - b.position || a.id.localeCompare(b.id),
+    (a, b) =>
+      (showListBadges
+        ? Number(b.urgent) - Number(a.urgent) ||
+          (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999")
+        : 0) ||
+      a.position - b.position ||
+      a.id.localeCompare(b.id),
   );
   const roots = ordered.filter(
     (item) =>
@@ -213,20 +225,42 @@ export function TaskTree({
                 <Check size={14} />
               </span>
             </label>
-            <button
-              className="item-title"
-              aria-label={`Edit ${item.title}`}
-              onClick={() => onEdit(item)}
-            >
-              <span>{item.title}</span>
-              <small className="item-description">
-                {item.description ||
-                  (lists.find((list) => list.id === item.listId)?.kind ===
-                  "shopping"
-                    ? item.quantity
-                    : "")}
-              </small>
-            </button>
+            <div className="task-copy">
+              <button
+                className="item-title"
+                aria-label={`Edit ${item.title}`}
+                onClick={() => onEdit(item)}
+              >
+                <span>{item.title}</span>
+                <small className="item-description">
+                  {item.description ||
+                    (lists.find((list) => list.id === item.listId)?.kind ===
+                    "shopping"
+                      ? item.quantity
+                      : "")}
+                </small>
+              </button>
+              {showListBadges && (
+                <button
+                  className="list-badge"
+                  aria-label={`Open list ${lists.find((list) => list.id === item.listId)?.title}`}
+                  title={[
+                    lists.find((list) => list.id === item.listId)?.title,
+                    sourceItems.find((parent) => parent.id === item.parentId)
+                      ?.title,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  onClick={() => onListNavigate?.(item.listId)}
+                >
+                  {item.parentId ? "↳ " : ""}
+                  {lists.find((list) => list.id === item.listId)?.title}
+                  {item.parentId
+                    ? ` · ${sourceItems.find((parent) => parent.id === item.parentId)?.title || "Subtask"}`
+                    : ""}
+                </button>
+              )}
+            </div>
             <button
               className="task-date"
               onClick={() => onEdit(item)}

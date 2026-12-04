@@ -43,3 +43,9 @@ Keep neutral selected tabs visibly selected with a restrained moving shine; assi
 Undo and redo are icon-only header actions beside Push. They operate on local edit groups before a request is sent, including deletions; push/retry identity must remain immutable. The history boundary resets at Push. Comma-separated entry applies to subtasks as well as main tasks.
 
 Notes is the rightmost bottom navigation destination. It stores permanent text and optional checklist items, grouped by an optional section. Offer two-column cards on mobile and a sectioned list alternative, preserving the shared typography and square controls. Notes save through the private draft queue and batch API. Keep the paintbrush visible on neutral/black surfaces. Task-add buttons retain comfortable hit targets with a smaller visible square.
+
+## Overview and list sections
+
+Active tabs and filters have a square inset outline alongside the selected-tab shine. All tasks/shopping starts with collapsed list sections; individual tabs remember their section/sublist collapse state on the device. List headings expose drag handles (touch/pointer and keyboard arrows) to reorder siblings through the draft queue. All tasks puts urgent/dated tasks first and loose tasks next, above the list sections. This overview is hideable. Source badges truncate long labels and navigate to their list; dependent tasks include their parent in the badge. Lists can turn off Show as a list tab, persisting showAsTab:false in existing JSON, to keep their tasks in the overview without a tab. No SQL migration.
+
+Only All tasks/shopping keeps the main quick-entry bar; individual lists use the inline header plus. Pull down at the top to refresh: push drafts first and stop on failure. Refresh in the account menu and Ctrl/Cmd+R use the same flow. Browser-controlled reload cannot await asynchronous saving; keep the draft in session storage and retry its push after reload, retaining exact request identity.

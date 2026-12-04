@@ -30,6 +30,7 @@ export interface Project extends BaseRecord {
   activity: boolean;
 }
 export interface List extends BaseRecord {
+  showAsTab?: boolean;
   color?: string | null;
   kind: "todo" | "shopping";
   parentId: string | null;

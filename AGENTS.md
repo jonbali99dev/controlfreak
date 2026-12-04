@@ -5,3 +5,5 @@ For interface changes, read and preserve [the interface design reference](docs/i
 Preserve existing passkey/Access authentication, worker-first private assets, revision checks and exact retry identity. UI changes should continue to use the existing local draft queue and batch API.
 
 For routine chat reads and changes, use the [ControlFreak skill](.agents/skills/controlfreak/SKILL.md). Source changes, deployment and database maintenance are separate tasks.
+
+The owner authorizes future requested edits to be committed and pushed directly to main after appropriate checks pass, then deployed. Preserve data and report verification.

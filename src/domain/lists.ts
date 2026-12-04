@@ -70,6 +70,7 @@ const fields = {
       ...common,
       color: z.enum(HEADER_COLOUR_VALUES).nullable().default(null),
       kind: z.enum(["todo", "shopping"]),
+      showAsTab: z.boolean().default(true),
       parentId: id.nullable().default(null),
       projectId: id.nullable().default(null),
     })
