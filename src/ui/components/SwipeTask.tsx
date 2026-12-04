@@ -2,13 +2,16 @@ import { useRef, useState, type ReactNode } from "react";
 
 export function SwipeTask({
   title,
+  id,
   onDelete,
   children,
 }: {
   title: string;
+  id: string;
   onDelete: () => Promise<void>;
   children: ReactNode;
 }) {
+  const [armed, setArmed] = useState(false);
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -32,7 +35,10 @@ export function SwipeTask({
     }
   };
   return (
-    <div className={`swipe-task ${deleting ? "is-deleting" : ""}`}>
+    <div
+      data-motion-id={id}
+      className={`swipe-task ${deleting ? "is-deleting" : ""} ${armed ? "delete-armed" : ""}`}
+    >
       <button
         className="swipe-delete"
         aria-label={`Delete ${title}`}
@@ -40,7 +46,7 @@ export function SwipeTask({
         disabled={deleting}
         onClick={() => void remove()}
       >
-        Delete
+        {armed ? "Release" : "Delete"}
       </button>
       <div
         className={`swipe-content ${dragging ? "is-swiping" : ""}`}
@@ -87,13 +93,20 @@ export function SwipeTask({
             suppressClick.current = true;
             event.currentTarget.setPointerCapture(event.pointerId);
           }
-          if (g.horizontal)
+          if (g.horizontal) {
+            const distance = Math.max(0, -(g.offset + dx));
+            const threshold = Math.max(
+              200,
+              event.currentTarget.clientWidth * 0.85,
+            );
+            setArmed(distance > threshold);
             setOffset(
-              Math.max(
-                -event.currentTarget.clientWidth,
-                Math.min(0, g.offset + dx),
+              -Math.min(
+                event.currentTarget.clientWidth,
+                distance <= 80 ? distance : 80 + (distance - 80) * 0.55,
               ),
             );
+          }
         }}
         onPointerUp={(event) => {
           const g = gesture.current;
@@ -101,13 +114,16 @@ export function SwipeTask({
           setDragging(false);
           if (!g?.horizontal) return;
           const distance = Math.max(0, -(g.offset + event.clientX - g.x));
-          if (distance > event.currentTarget.clientWidth / 2) void remove();
+          if (distance > Math.max(200, event.currentTarget.clientWidth * 0.85))
+            void remove();
           else setOffset(distance > 35 ? -80 : 0);
+          setArmed(false);
         }}
         onPointerCancel={() => {
           gesture.current = null;
           setDragging(false);
           setOffset(0);
+          setArmed(false);
         }}
         onKeyDown={(event) => {
           if (event.key === "Escape") setOffset(0);

@@ -1,3 +1,4 @@
+import { Notes } from "./components/Notes";
 import {
   useCallback,
   useEffect,
@@ -22,6 +23,9 @@ import {
   Bell,
   Upload,
   Download,
+  Undo2,
+  Redo2,
+  NotebookPen,
 } from "lucide-react";
 import {
   type Workspace,
@@ -60,8 +64,10 @@ const labels = {
   todo: "To Do",
   projects: "Projects",
   shopping: "Shopping",
+  notes: "Notes",
 };
-function route(): "home" | "todo" | "projects" | "shopping" {
+function route(): "home" | "todo" | "projects" | "shopping" | "notes" {
+  if (location.pathname.startsWith("/notes")) return "notes";
   return location.pathname.startsWith("/projects")
     ? "projects"
     : location.pathname.startsWith("/shopping")
@@ -76,6 +82,9 @@ export function App() {
   const activity = useRef(0);
   const idleBlocked = useRef(false);
   const [dirty, setDirty] = useState(false);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+  const [noteEditing, setNoteEditing] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [controls, setControls] = useState(false);
   const [colourTarget, setColourTarget] = useState<{
@@ -141,8 +150,10 @@ export function App() {
   const persist = useCallback(() => {
     const current = queue.current;
     setDirty(Boolean(current?.dirty));
+    setCanUndo(Boolean(current?.canUndo));
+    setCanRedo(Boolean(current?.canRedo));
     try {
-      if (current?.dirty)
+      if (current && (current.dirty || current.canRedo))
         sessionStorage.setItem("cf-draft-v1", current.serialize());
       else sessionStorage.removeItem("cf-draft-v1");
     } catch {
@@ -178,10 +189,12 @@ export function App() {
           queue.current = new DraftQueue(data);
         }
       }
-      if (!queue.current.dirty && !pushing.current)
+      if (!queue.current.dirty && !queue.current.canRedo && !pushing.current)
         queue.current = new DraftQueue(data);
       setState(queue.current.state);
       setDirty(queue.current.dirty);
+      setCanUndo(queue.current.canUndo);
+      setCanRedo(queue.current.canRedo);
       setLoaded(true);
       setExpired(false);
       setError("");
@@ -197,6 +210,8 @@ export function App() {
         queue.current = DraftQueue.restore(stored);
         setState(queue.current.state);
         setDirty(queue.current.dirty);
+        setCanUndo(queue.current.canUndo);
+        setCanRedo(queue.current.canRedo);
         setLoaded(true);
       }
     } catch {
@@ -327,6 +342,7 @@ export function App() {
         !editor &&
         !importOpen &&
         !colourTarget &&
+        !noteEditing &&
         Date.now() - activity.current >= 90000 &&
         queue.current?.dirty
       )
@@ -340,7 +356,7 @@ export function App() {
       window.removeEventListener("scroll", active, true);
       window.removeEventListener("beforeunload", warn);
     };
-  }, [autoPush, editor, importOpen, colourTarget, pushChanges]);
+  }, [autoPush, editor, importOpen, colourTarget, noteEditing, pushChanges]);
   const mutate = useCallback(
     async (operations: Operation[]): Promise<boolean> => {
       if (!queue.current) return false;
@@ -509,18 +525,22 @@ export function App() {
           event.preventDefault();
           if (!inlineTask.title.trim()) return;
           if (
-            await mutate([
-              {
-                op: "items.create",
-                id: newId(),
-                data: {
-                  title: inlineTask.title.trim(),
-                  listId: inlineTask.listId,
-                  parentId: inlineTask.parentId,
-                  position: state.items.length,
-                },
-              },
-            ])
+            await mutate(
+              inlineTask.title
+                .split(",")
+                .map((title) => title.trim())
+                .filter(Boolean)
+                .map((title, index): Operation => ({
+                  op: "items.create",
+                  id: newId(),
+                  data: {
+                    title,
+                    listId: inlineTask.listId,
+                    parentId: inlineTask.parentId,
+                    position: state.items.length + index,
+                  },
+                })),
+            )
           ) {
             setInlineTask((current) =>
               current ? { ...current, title: "" } : null,
@@ -617,6 +637,32 @@ export function App() {
         </a>
         <div className="header-controls">
           <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Undo"
+            disabled={busy || !canUndo}
+            onClick={() => {
+              queue.current?.undo();
+              setState(queue.current!.state);
+              persist();
+            }}
+          >
+            <Undo2 size={17} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Redo"
+            disabled={busy || !canRedo}
+            onClick={() => {
+              queue.current?.redo();
+              setState(queue.current!.state);
+              persist();
+            }}
+          >
+            <Redo2 size={17} />
+          </Button>
+          <Button
             className={`push-changes ${dirty ? "dirty" : ""}`}
             aria-label={busy ? "Pushing changes" : "Push changes"}
             aria-busy={busy}
@@ -708,33 +754,33 @@ export function App() {
                 <div className="section-label">
                   <h2>Archive</h2>
                 </div>
-                {(["projects", "lists", "items", "chats"] as Entity[]).flatMap(
-                  (entity) =>
-                    state[entity]
-                      .filter((row) => row.archivedAt)
-                      .map((row) => (
-                        <div className="archive-row" key={row.id}>
-                          <div>
-                            <strong>{row.title}</strong>
-                            <small>{entity}</small>
-                          </div>
-                          <Button
-                            variant="outline"
-                            aria-label={`Restore ${row.title}`}
-                            onClick={() =>
-                              void archiveRecord(entity, row, true)
-                            }
-                          >
-                            Restore
-                          </Button>
+                {(
+                  ["projects", "lists", "items", "chats", "notes"] as Entity[]
+                ).flatMap((entity) =>
+                  state[entity]
+                    .filter((row) => row.archivedAt)
+                    .map((row) => (
+                      <div className="archive-row" key={row.id}>
+                        <div>
+                          <strong>{row.title}</strong>
+                          <small>{entity}</small>
                         </div>
-                      )),
+                        <Button
+                          variant="outline"
+                          aria-label={`Restore ${row.title}`}
+                          onClick={() => void archiveRecord(entity, row, true)}
+                        >
+                          Restore
+                        </Button>
+                      </div>
+                    )),
                 )}
                 {![
                   ...state.projects,
                   ...state.lists,
                   ...state.items,
                   ...state.chats,
+                  ...(state.notes ?? []),
                 ].some((x) => x.archivedAt) && (
                   <div className="empty">
                     <Archive size={28} />
@@ -747,6 +793,12 @@ export function App() {
                   parent to bring them back.
                 </p>
               </section>
+            ) : view === "notes" ? (
+              <Notes
+                notes={state.notes ?? []}
+                onChange={mutate}
+                onEditingChange={setNoteEditing}
+              />
             ) : view === "home" ? (
               <section className="daily-overview">
                 <p className="overview-date">
@@ -1267,17 +1319,19 @@ export function App() {
                 {archive ? <X size={16} /> : <Archive size={16} />}
                 {archive ? "Back to active" : "Archive"}
               </Button>
-              <Button
-                variant="ghost"
-                disabled={busy || expired}
-                onClick={async () => {
-                  if (queue.current?.dirty && !(await pushChanges())) return;
-                  setImportOpen(true);
-                }}
-                aria-label="Import list"
-              >
-                Import
-              </Button>
+              {view !== "notes" && (
+                <Button
+                  variant="ghost"
+                  disabled={busy || expired}
+                  onClick={async () => {
+                    if (queue.current?.dirty && !(await pushChanges())) return;
+                    setImportOpen(true);
+                  }}
+                  aria-label="Import list"
+                >
+                  Import
+                </Button>
+              )}
               <Button variant="ghost" onClick={() => downloadWorkspace(state)}>
                 {" "}
                 <Download size={16} /> Backup
@@ -1293,6 +1347,7 @@ export function App() {
               ["todo", LayoutList],
               ["projects", Folder],
               ["shopping", ShoppingBag],
+              ["notes", NotebookPen],
             ] as const
           ).map(([next, Icon]) => (
             <a
@@ -1617,9 +1672,15 @@ function EditorForm({
     void onSave(
       data,
       creationId,
-      subtasks
-        .filter((child) => child.title.trim())
-        .map((child) => ({ ...child, title: child.title.trim() })),
+      subtasks.flatMap((child) =>
+        child.title
+          .split(",")
+          .map((title, index) => ({
+            id: index === 0 ? child.id : newId(),
+            title: title.trim(),
+          }))
+          .filter((child) => child.title),
+      ),
     );
   }
   return (

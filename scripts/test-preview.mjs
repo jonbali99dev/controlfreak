@@ -108,6 +108,7 @@ for (const migration of [
   "0002_imports.sql",
   "0003_passkeys.sql",
   "0004_mcp_connections.sql",
+  "0005_notes.sql",
 ]) {
   await passkeyDb.exec(
     (await readFile("migrations/" + migration, "utf8"))
@@ -134,7 +135,11 @@ async function resetPasskeyAuth() {
 }
 await resetPasskeyAuth();
 const db = await mf.getD1Database("DB");
-for (const migration of ["0001_lists.sql", "0002_imports.sql"]) {
+for (const migration of [
+  "0001_lists.sql",
+  "0002_imports.sql",
+  "0005_notes.sql",
+]) {
   await db.exec(
     (await readFile("migrations/" + migration, "utf8"))
       .split("\n")

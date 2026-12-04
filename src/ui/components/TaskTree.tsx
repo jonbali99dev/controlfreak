@@ -26,16 +26,16 @@ export function TaskTree({
   useLayoutEffect(() => {
     const next = new Map<string, DOMRect>();
     tree.current
-      ?.querySelectorAll<HTMLElement>("[data-task-id]")
+      ?.querySelectorAll<HTMLElement>("[data-motion-id]")
       .forEach((row) =>
         row.getAnimations().forEach((animation) => animation.cancel()),
       );
     tree.current
-      ?.querySelectorAll<HTMLElement>("[data-task-id]")
+      ?.querySelectorAll<HTMLElement>("[data-motion-id]")
       .forEach((row) => {
         const rect = row.getBoundingClientRect();
-        next.set(row.dataset.taskId!, rect);
-        const previous = positions.current.get(row.dataset.taskId!);
+        next.set(row.dataset.motionId!, rect);
+        const previous = positions.current.get(row.dataset.motionId!);
         if (
           previous &&
           !matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -45,7 +45,7 @@ export function TaskTree({
           if (x || y)
             row.animate(
               [{ translate: `${x}px ${y}px` }, { translate: "0 0" }],
-              { duration: 220, easing: "ease-out" },
+              { duration: 380, easing: "cubic-bezier(.22, 1, .36, 1)" },
             );
         }
       });
@@ -60,6 +60,14 @@ export function TaskTree({
   };
   const finish = () => {
     const current = dragRef.current;
+    tree.current
+      ?.querySelectorAll<HTMLElement>("[data-motion-id]")
+      .forEach((row) =>
+        positions.current.set(
+          row.dataset.motionId!,
+          row.getBoundingClientRect(),
+        ),
+      );
     update(null);
     if (current && current.source.id !== current.target.id)
       void onDrop(current.source, current.target, current.mode);
@@ -89,7 +97,11 @@ export function TaskTree({
           className={`task-drop-gap ${target && drag.mode === "before" ? "active" : ""}`}
           aria-hidden="true"
         />
-        <SwipeTask title={item.title} onDelete={() => onDelete(item)}>
+        <SwipeTask
+          id={item.id}
+          title={item.title}
+          onDelete={() => onDelete(item)}
+        >
           <div
             data-task-id={item.id}
             className={`item-row ${item.completed ? "is-complete" : ""} ${target ? `drop-${drag.mode}` : ""} ${drag?.source.id === item.id ? "dragging" : ""}`}
@@ -102,7 +114,7 @@ export function TaskTree({
               onPointerDown={(event) => {
                 if (event.button !== 0) return;
                 tree.current
-                  ?.querySelectorAll<HTMLElement>("[data-task-id]")
+                  ?.querySelectorAll<HTMLElement>("[data-motion-id]")
                   .forEach((row) =>
                     row
                       .getAnimations()

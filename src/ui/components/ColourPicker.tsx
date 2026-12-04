@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Check, Palette } from "lucide-react";
+import { Check, Paintbrush } from "lucide-react";
 import { HEADER_COLOURS, foregroundFor } from "../../domain/colours";
 import { Dialog } from "./ui/dialog";
 import { Button } from "./ui/button";
@@ -25,16 +25,11 @@ export function ColourTrigger({
           className="colour-chip"
           style={{ backgroundColor: value, color: foregroundFor(value) }}
         >
-          <Palette size={14} />
+          <Paintbrush size={14} />
         </span>
       ) : (
-        <span className="colour-chip rainbow-chip" aria-hidden="true">
-          {HEADER_COLOURS.slice(8, 16).map((colour) => (
-            <span
-              key={colour.value}
-              style={{ backgroundColor: colour.value }}
-            />
-          ))}
+        <span className="colour-chip neutral-colour-chip" aria-hidden="true">
+          <Paintbrush size={15} />
         </span>
       )}
     </button>

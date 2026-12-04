@@ -15,7 +15,10 @@ beforeAll(async () => {
   });
   db = (await runtime.getD1Database("DB")) as unknown as D1Database;
   await db.exec(
-    (await readFile("migrations/0001_lists.sql", "utf8"))
+    (
+      (await readFile("migrations/0001_lists.sql", "utf8")) +
+      (await readFile("migrations/0005_notes.sql", "utf8"))
+    )
       .split("\n")
       .filter((line) => !line.startsWith("--"))
       .join(" "),

@@ -163,7 +163,7 @@ export async function appendItems(
 }
 
 export const workspaceReadSchema = z.strictObject({
-  entity: z.enum(["projects", "lists", "items", "chats"]),
+  entity: z.enum(["projects", "lists", "items", "chats", "notes"]),
   id: listIdSchema.optional().describe("Read a specific record by ID"),
   projectId: listIdSchema
     .optional()
