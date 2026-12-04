@@ -389,8 +389,10 @@ test("ignores an older workspace read released after a successful save", async (
     }),
   ).toBeChecked();
 });
-test("updates prominent dates at Sydney midnight", async ({ page }) => {
-  await page.clock.install({ time: new Date("2026-12-02T12:59:59Z") });
+test("updates prominent dates at the app timezone midnight", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-12-02T15:59:59Z") });
   await seed(page, [
     {
       op: "lists.create",
@@ -2105,4 +2107,211 @@ test("navigation has a grey list strip, unboxed destinations and full-width alig
     320,
   );
   await page.screenshot({ path: "test-results/refined-navigation-phone.png" });
+});
+
+test("home shortcuts carry symbols and colours and source links open the right destination", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "projects.create",
+      id: "home-hub-project",
+      data: {
+        title: "Home hub project",
+        code: "hub",
+        color: "#1e3a8a",
+        activity: true,
+      },
+    },
+    {
+      op: "lists.create",
+      id: "home-hub-list",
+      data: {
+        title: "Home hub tasks",
+        kind: "todo",
+        projectId: "home-hub-project",
+        color: "#1e3a8a",
+      },
+    },
+    {
+      op: "items.create",
+      id: "home-hub-urgent",
+      data: { title: "Home hub urgent", listId: "home-hub-list", urgent: true },
+    },
+    {
+      op: "items.create",
+      id: "home-hub-done",
+      data: {
+        title: "Home hub finished",
+        listId: "home-hub-list",
+        completed: true,
+      },
+    },
+  ]);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/");
+  const shortcuts = page.locator(".home-shortcuts");
+  await expect(shortcuts.getByRole("button")).toHaveCount(4);
+  for (const name of ["To Do", "Projects", "Shopping", "Notes"]) {
+    const card = shortcuts.getByRole("button", { name, exact: true });
+    await expect(card.locator("svg").first()).toBeVisible();
+    await expect(card).toHaveClass(/accented/);
+  }
+  await expect(
+    page.getByRole("region", { name: "AI task overview" }),
+  ).toContainText("Morning and evening");
+  const hub = page
+    .locator(".home-project-chip")
+    .filter({ hasText: "Home hub project" });
+  await expect(hub).toContainText("1 open");
+  await expect(hub).toContainText("Update");
+  await expect(hub).toHaveCSS("background-color", "rgb(30, 58, 138)");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  await page.screenshot({
+    path: "test-results/home-hubs-phone.png",
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "User menu", exact: true }).click();
+  await page.getByRole("button", { name: "Controls", exact: true }).click();
+  await page.getByLabel("Text size", { exact: true }).selectOption("large");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(
+    shortcuts
+      .getByRole("button", { name: "To Do", exact: true })
+      .locator(".shortcut-detail"),
+  ).toHaveCSS("font-size", "16px");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+
+  await hub.click();
+  await expect(
+    page.getByRole("heading", { name: "Home hub project", exact: true }),
+  ).toBeVisible();
+  await page
+    .locator(".brand")
+    .getByRole("link", { name: "controlfreak", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Open list Home hub tasks", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/todo$/);
+  await expect(
+    page.getByRole("heading", { name: "Home hub tasks", exact: true }),
+  ).toBeVisible();
+  await page
+    .locator(".brand")
+    .getByRole("link", { name: "controlfreak", exact: true })
+    .click();
+  await shortcuts.getByRole("button", { name: "Notes", exact: true }).click();
+  await expect(page).toHaveURL(/\/notes$/);
+});
+
+test("home reads the latest saved brief, labels old text and provides the exact Dot prompt", async ({
+  page,
+  context,
+}) => {
+  await page.clock.install({ time: new Date("2026-12-05T12:59:00+08:00") });
+  const body =
+    "Focus on the venue rehearsal.\nThe finance source still needs review.\nDo not assume anything was completed.";
+  await seed(page, [
+    {
+      op: "notes.create",
+      id: "cf-brief-morning",
+      data: {
+        title: "Morning brief · 2026-12-04T08:00:00+08:00",
+        body: "Earlier morning priorities",
+        section: "Daily briefs",
+      },
+    },
+    {
+      op: "notes.create",
+      id: "cf-brief-evening",
+      data: {
+        title: "Evening brief · 2026-12-04T19:00:00+08:00",
+        body,
+        section: "Daily briefs",
+      },
+    },
+  ]);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  let writes = 0;
+  let pulls = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/batches")) writes++;
+    if (request.url().endsWith("/workspace")) pulls++;
+  });
+  await page.goto("/");
+  await expect(page.locator(".brief-meta")).toContainText("Evening");
+  await expect(page.locator(".brief-excerpt")).toHaveText(body);
+  await page
+    .getByRole("button", { name: "Read full brief", exact: true })
+    .click();
+  await expect(page.locator(".full-brief")).toHaveText(body);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Dot setup", exact: true }).click();
+  const prompt = page.getByRole("textbox", {
+    name: "Dot setup prompt",
+    exact: true,
+  });
+  await expect(prompt).toHaveValue(/cf-brief-morning/);
+  await expect(prompt).toHaveValue(/cf-brief-evening/);
+  await expect(prompt).toHaveValue(/08:00.*19:00/);
+  await expect(prompt).toHaveValue(/Asia\/Shanghai/);
+  await page.getByRole("button", { name: "Copy prompt", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("Prompt copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+    "controlfreak-control",
+  );
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.clock.fastForward(61_000);
+  await expect(page.locator(".brief-meta")).toContainText("Previous");
+  expect(writes).toBe(0);
+  expect(pulls).toBe(1);
+  await page.screenshot({
+    path: "test-results/home-brief-phone.png",
+    fullPage: true,
+  });
+});
+
+test("home and task labels use the same day and roll over at Shanghai midnight", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-12-04T23:59:59+08:00") });
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "home-day-boundary",
+      data: { title: "Home day boundary", kind: "todo" },
+    },
+    {
+      op: "items.create",
+      id: "home-tomorrow",
+      data: {
+        title: "Home tomorrow task",
+        listId: "home-day-boundary",
+        dueDate: "2026-12-05",
+      },
+    },
+  ]);
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "Edit Home tomorrow task", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.locator(".overview-date")).toContainText("4 December");
+  await page.clock.fastForward(2000);
+  await expect(page.locator(".overview-date")).toContainText("5 December");
+  await expect(page.locator('[data-task-id="home-tomorrow"] time')).toHaveText(
+    "Today",
+  );
+  await page
+    .getByRole("button", { name: "Open list Home day boundary", exact: true })
+    .click();
+  await expect(page.locator('[data-task-id="home-tomorrow"] time')).toHaveText(
+    "Today",
+  );
 });

@@ -1,3 +1,5 @@
+import { appToday } from "./lib/day";
+import { HomeOverview } from "./components/HomeOverview";
 import { SectionTabs } from "./components/SectionTabs";
 import { Collapse } from "./components/Collapse";
 import {
@@ -43,8 +45,6 @@ import {
 } from "../domain/contracts";
 import {
   emptyWorkspace,
-  sydneyToday,
-  dueCounts,
   listIsVisible,
   visibleItems,
 } from "../domain/selectors";
@@ -128,9 +128,9 @@ export function App() {
     }
   });
   const loadSequence = useRef(0);
-  const [today, setToday] = useState(() => sydneyToday());
+  const [today, setToday] = useState(() => appToday());
   useEffect(() => {
-    const timer = setInterval(() => setToday(sydneyToday()), 1000);
+    const timer = setInterval(() => setToday(appToday()), 1000);
     return () => clearInterval(timer);
   }, []);
   const [view, setView] = useState(route);
@@ -524,7 +524,6 @@ export function App() {
       return item.listId === selected || list.parentId === selected;
     }),
   );
-  const counts = useMemo(() => dueCounts(state, today), [state, today]);
   const attentionItems = visibleItems(state).filter(
     (item) =>
       !item.completed &&
@@ -551,8 +550,6 @@ export function App() {
       (item) =>
         state.lists.find((list) => list.id === item.listId)?.kind === segment,
     ).length;
-  const dueCount = (list?: List) =>
-    list ? counts.byList.get(list.id) || 0 : counts.all;
   const overviewItems = useMemo(() => {
     const items = visibleItems(state);
     const byId = new Map(items.map((item) => [item.id, item]));
@@ -674,6 +671,12 @@ export function App() {
         sourceItems={state.items}
         showListBadges={badges}
         onListNavigate={(id) => {
+          if (view === "home")
+            navigate(
+              state.lists.find((list) => list.id === id)?.kind === "shopping"
+                ? "shopping"
+                : "todo",
+            );
           setSelected(id);
           setFilter("all");
         }}
@@ -1015,37 +1018,25 @@ export function App() {
                 onEditingChange={setNoteEditing}
               />
             ) : view === "home" ? (
-              <section className="daily-overview">
-                <p className="overview-date">
-                  {new Intl.DateTimeFormat("en-AU", {
-                    timeZone: "Australia/Sydney",
-                    weekday: "long",
-                    day: "numeric",
-                    month: "long",
-                  }).format(new Date())}
-                </p>
-                <div className="overview-summary">
-                  <strong>{dueCount()}</strong>
-                  <span>tasks due today or overdue</span>
-                </div>
-                <div className="overview-links">
-                  {(["todo", "projects", "shopping"] as const).map((next) => (
-                    <button key={next} onClick={() => navigate(next)}>
-                      {labels[next]}
-                      <ArrowUpRight size={18} />
-                    </button>
-                  ))}
-                </div>
-                <div className="section-label">
-                  <h2>Today & urgent</h2>
-                </div>
-                {taskTree(overviewItems)}
-                {!visibleItems(state).some(
-                  (item) =>
-                    !item.completed &&
-                    (item.urgent || (item.dueDate && item.dueDate <= today)),
-                ) && <p className="group-empty">No tasks due.</p>}
-              </section>
+              <HomeOverview
+                state={state}
+                today={today}
+                onNavigate={navigate}
+                onList={(list) => {
+                  navigate(list.kind === "shopping" ? "shopping" : "todo");
+                  setSelected(list.id);
+                }}
+                onProject={(project) => {
+                  navigate("projects");
+                  setProjectId(project.id);
+                  history.replaceState({}, "", `/projects/${project.id}`);
+                }}
+              >
+                {taskTree(overviewItems, undefined, true)}
+                {!overviewItems.length && (
+                  <p className="group-empty">No tasks due.</p>
+                )}
+              </HomeOverview>
             ) : view === "projects" ? (
               <>
                 <SectionTabs>
@@ -2198,7 +2189,7 @@ function downloadWorkspace(state: Workspace) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `controlfreak-${sydneyToday()}.json`;
+  link.download = `controlfreak-${appToday()}.json`;
   link.click();
   URL.revokeObjectURL(url);
 }

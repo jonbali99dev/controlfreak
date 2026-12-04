@@ -1,0 +1,234 @@
+{
+  "sourceReviewedOn": "2026-12-04",
+  "scope": ["Quiz Studio", "Slurps Up Events", "Haru", "Finance"],
+  "excluded": ["Overhead", "Overhead Sample"],
+  "existingRecordsPreserved": ["handbook-qzs", "handbook-su"],
+  "createdProjects": ["handbook-haru", "handbook-fin"],
+  "notes": [
+    "Existing project positions and metadata preserved; only colours assigned to the two existing projects.",
+    "Four untabbed project task lists and ten source-backed tasks created, with no inferred due dates or urgency.",
+    "Source handoffs are dated November 2026; Studio PR 21 separately checked and still open on the migration date.",
+    "No infrastructure, source applications, financial balances, event publication or original chat histories were migrated or changed."
+  ],
+  "sources": [
+    "https://github.com/jonbali99dev/cloud-handbook/blob/main/PROJECTS.json",
+    "https://github.com/jonbali99dev/quiznight-platform/blob/main/docs/handoffs/studio-overview.md",
+    "https://github.com/jonbali99dev/quiznight-platform/pull/21",
+    "https://github.com/jonbali99dev/slurpsupsydney/blob/main/docs/handoffs/slurps-up-events-overview.md",
+    "https://github.com/jonbali99dev/cloud-handbook/blob/main/personal/korean-personal/haru/README.md",
+    "https://github.com/jonbali99dev/cloud-handbook/blob/main/personal/finance-travel/finance-travel-overview.md"
+  ],
+  "command": {
+    "action": "apply",
+    "requestId": "home-project-port-20261204-v1",
+    "batch": {
+      "version": 1,
+      "operations": [
+        {
+          "op": "projects.update",
+          "id": "handbook-qzs",
+          "expectedRevision": 3,
+          "data": {
+            "color": "#7c3aed"
+          }
+        },
+        {
+          "op": "projects.update",
+          "id": "handbook-su",
+          "expectedRevision": 3,
+          "data": {
+            "color": "#ea580c"
+          }
+        },
+        {
+          "op": "projects.create",
+          "id": "handbook-haru",
+          "data": {
+            "title": "Haru",
+            "code": "haru",
+            "position": 4,
+            "color": "#2dd4bf",
+            "goal": "Learn Hangul and practise early Korean reading and writing with Speedrun and pronunciation audio.",
+            "stack": "ChatGPT Sites (managed application source)",
+            "deployment": "https://hangul-haru.nimblerain4.chatgpt.site",
+            "handoff": "https://github.com/jonbali99dev/cloud-handbook/blob/main/personal/korean-personal/haru/README.md"
+          }
+        },
+        {
+          "op": "projects.create",
+          "id": "handbook-fin",
+          "data": {
+            "title": "Finance",
+            "code": "fin",
+            "position": 5,
+            "color": "#bbf7d0",
+            "goal": "Track cashflow, study and visa budgeting, investments and travel planning; reconcile current source before publishing the roadmap.",
+            "stack": "ChatGPT Sites; existing roadmap and Library handoff (source retrieval pending)",
+            "handoff": "https://github.com/jonbali99dev/cloud-handbook/blob/main/personal/finance-travel/finance-travel-overview.md"
+          }
+        },
+        {
+          "op": "lists.create",
+          "id": "handbook-qzs-tasks",
+          "data": {
+            "title": "Studio tasks",
+            "kind": "todo",
+            "projectId": "handbook-qzs",
+            "color": "#7c3aed",
+            "showAsTab": false,
+            "position": 8
+          }
+        },
+        {
+          "op": "lists.create",
+          "id": "handbook-su-tasks",
+          "data": {
+            "title": "Slurps Up Events tasks",
+            "kind": "todo",
+            "projectId": "handbook-su",
+            "color": "#ea580c",
+            "showAsTab": false,
+            "position": 9
+          }
+        },
+        {
+          "op": "lists.create",
+          "id": "handbook-haru-tasks",
+          "data": {
+            "title": "Haru tasks",
+            "kind": "todo",
+            "projectId": "handbook-haru",
+            "color": "#2dd4bf",
+            "showAsTab": false,
+            "position": 10
+          }
+        },
+        {
+          "op": "lists.create",
+          "id": "handbook-fin-tasks",
+          "data": {
+            "title": "Finance tasks",
+            "kind": "todo",
+            "projectId": "handbook-fin",
+            "color": "#bbf7d0",
+            "showAsTab": false,
+            "position": 11
+          }
+        },
+        {
+          "op": "items.create",
+          "id": "handbook-qzs-next-0",
+          "data": {
+            "title": "Review tasting-points PR and migration order",
+            "listId": "handbook-qzs-tasks",
+            "description": "PR #21 is still open as checked on 4 December 2026. Review the change and migration requirements before any release; no merge or migration is performed by this task import. https://github.com/jonbali99dev/quiznight-platform/pull/21",
+            "position": 0
+          }
+        },
+        {
+          "op": "items.create",
+          "id": "handbook-qzs-next-1",
+          "data": {
+            "title": "Review host signup and email configuration",
+            "listId": "handbook-qzs-tasks",
+            "description": "Deferred configuration is documented in the Studio handoff (verified 16 November 2026). Inspect current settings before making changes. https://github.com/jonbali99dev/quiznight-platform/blob/main/docs/handoffs/studio-overview.md",
+            "position": 1
+          }
+        },
+        {
+          "op": "items.create",
+          "id": "handbook-qzs-next-2",
+          "data": {
+            "title": "Rehearse on a physical phone and venue network",
+            "listId": "handbook-qzs-tasks",
+            "description": "The Studio handoff distinguishes browser mocks from an actual phone/venue rehearsal. Confirm the current hosted flow and connectivity. https://github.com/jonbali99dev/quiznight-platform/blob/main/docs/handoffs/studio-overview.md",
+            "position": 2
+          }
+        },
+        {
+          "op": "items.create",
+          "id": "handbook-su-next-0",
+          "data": {
+            "title": "Verify Eventbrite connection and current event draft",
+            "listId": "handbook-su-tasks",
+            "description": "The handoff calls for a securely bound token and a read-only organisation/event check. Inspect the current draft rather than assuming historical event IDs are current. Do not publish as part of this check. https://github.com/jonbali99dev/slurpsupsydney/blob/main/docs/handoffs/slurps-up-events-overview.md",
+            "position": 0
+          }
+        },
+        {
+          "op": "items.create",
+          "id": "handbook-su-next-1",
+          "data": {
+            "title": "Preserve poster and source assets in durable storage",
+            "listId": "handbook-su-tasks",
+            "description": "Verify durable storage of the original local Eventbrite poster/source assets before archiving related work. Old Windows paths are references, not a completed migration. https://github.com/jonbali99dev/slurpsupsydney/blob/main/docs/handoffs/slurps-up-events-overview.md",
+            "position": 1
+          }
+        },
+        {
+          "op": "items.create",
+          "id": "handbook-haru-next-0",
+          "data": {
+            "title": "Check Speedrun on a physical phone",
+            "listId": "handbook-haru-tasks",
+            "description": "Confirm four visible answers, pronunciation audio and mobile fit on the existing Haru app. The handbook's 16 November 2026 review leaves physical-phone fit unverified. https://github.com/jonbali99dev/cloud-handbook/blob/main/personal/korean-personal/haru/README.md",
+            "position": 0
+          }
+        },
+        {
+          "op": "items.create",
+          "id": "handbook-haru-next-1",
+          "data": {
+            "title": "Retrieve current Haru source before further edits",
+            "listId": "handbook-haru-tasks",
+            "description": "Reuse existing Site appgprj_6ad74c19832881919537ae64b3ab626c and preserve its audience; retrieve its managed source using the Sites workflow before app changes. https://github.com/jonbali99dev/cloud-handbook/blob/main/personal/korean-personal/haru/README.md",
+            "position": 1
+          }
+        },
+        {
+          "op": "items.create",
+          "id": "handbook-fin-next-0",
+          "data": {
+            "title": "Retrieve the finance roadmap source handoff",
+            "listId": "handbook-fin-tasks",
+            "description": "Retrieve the original Jon-finance-handoff.md and existing source before continuing the roadmap. The handbook references Library file libfile_fbc3ddf29dec81919b7bb68894aa465c; its contents were not imported here. https://github.com/jonbali99dev/cloud-handbook/blob/main/personal/finance-travel/finance-travel-overview.md",
+            "position": 0
+          }
+        },
+        {
+          "op": "items.create",
+          "id": "handbook-fin-next-1",
+          "data": {
+            "title": "Reconcile current balances and budget assumptions",
+            "listId": "handbook-fin-tasks",
+            "description": "The planning snapshot is dated 26 November 2026. Reconcile current figures and confirm provisional school, visa and insurance costs before rerunning the forecast. No old balances are treated as current by this import. https://github.com/jonbali99dev/cloud-handbook/blob/main/personal/finance-travel/finance-travel-overview.md",
+            "position": 1
+          }
+        },
+        {
+          "op": "items.create",
+          "id": "handbook-fin-next-2",
+          "data": {
+            "title": "Inspect the existing finance Site before publishing",
+            "listId": "handbook-fin-tasks",
+            "description": "Reuse existing Site appgprj_6adef220f3708191ada4eaefb1d64fe6. The handbook reports no live URL and source retrieval pending; inspect current source and confirm owner-only access before any publication. https://github.com/jonbali99dev/cloud-handbook/blob/main/personal/finance-travel/finance-travel-overview.md",
+            "position": 2
+          }
+        }
+      ]
+    }
+  },
+  "receipt": {
+    "batchId": "ffe15ebb-8713-4b00-b63a-2cfcb8561174",
+    "appliedCount": 18,
+    "affectedIds": [
+      "handbook-qzs",
+      "handbook-su",
+      "handbook-haru",
+      "handbook-fin",
+      "handbook-qzs-tasks"
+    ],
+    "workspaceRevision": 50
+  },
+  "retry": "Historical command and receipt. Only an exact requestId/payload replay is safe; never copy the old operations under a new requestId. Any new changes need fresh revisions."
+}

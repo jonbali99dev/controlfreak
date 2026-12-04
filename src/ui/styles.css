@@ -2898,3 +2898,201 @@ html {
   flex-shrink: 0;
   max-width: 260px;
 }
+
+/* Daily launch page: the same square accents, source badges and symbols. */
+.home-overview {
+  padding-top: 2px;
+}
+.ai-brief {
+  border: 1px solid var(--rule);
+  padding: 14px;
+  margin-bottom: 24px;
+  background: #161616;
+}
+.brief-heading,
+.brief-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brief-heading {
+  justify-content: space-between;
+}
+.brief-heading h2,
+.home-list-links h2,
+.home-project-links h2 {
+  font-size: var(--control-text);
+}
+.brief-heading .button {
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+.brief-empty {
+  color: var(--muted);
+  line-height: 1.5;
+  margin-top: 8px;
+  font-size: var(--secondary-text);
+}
+.brief-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: var(--secondary-text);
+  color: var(--muted);
+  margin-block: 8px;
+}
+.brief-excerpt {
+  white-space: pre-line;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+.full-brief {
+  white-space: pre-wrap;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.home-day {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.home-day .overview-date {
+  margin: 0;
+}
+.home-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid currentColor;
+  padding: 3px 5px;
+  font-size: var(--secondary-text);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.home-shortcuts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 24px;
+}
+.home-shortcuts .home-shortcut {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 12px;
+  min-width: 0;
+  min-height: 132px;
+  padding: 14px;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: 1px solid var(--accent-ink);
+}
+.shortcut-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.shortcut-top > svg:last-child {
+  margin-left: auto;
+}
+.home-shortcut strong {
+  font-size: var(--task-text);
+  font-weight: 700;
+}
+.home-shortcut .shortcut-detail {
+  font-size: var(--secondary-text);
+}
+.home-chip-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  padding-block: 10px;
+}
+.home-list-links,
+.home-project-links {
+  margin-bottom: 16px;
+}
+.home-list-chip,
+.home-project-chip {
+  flex: 0 0 auto;
+  font: inherit;
+  text-align: left;
+  border: 1px solid var(--rule);
+  background: #171717;
+  color: var(--ink);
+}
+.home-list-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 10px;
+  max-width: 260px;
+}
+.home-list-chip > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.home-list-chip b {
+  font-size: var(--secondary-text);
+}
+.home-project-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  width: 180px;
+  min-height: 112px;
+  overflow-wrap: anywhere;
+}
+.home-project-chip strong {
+  font-size: var(--task-text);
+}
+.home-project-chip > span {
+  font-size: var(--secondary-text);
+}
+.home-project-code {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+.home-list-chip.accented,
+.home-project-chip.accented {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent-ink);
+}
+.home-attention-heading > .home-badge {
+  color: var(--ink);
+  letter-spacing: 0;
+  font-family: inherit;
+}
+.dot-prompt {
+  margin-block: 16px;
+  font-size: 16px;
+  min-height: 220px;
+}
+@media (min-width: 680px) {
+  .home-shortcuts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 380px) {
+  .home-shortcuts .home-shortcut {
+    padding: 10px;
+  }
+  .shortcut-top {
+    gap: 4px;
+  }
+}
