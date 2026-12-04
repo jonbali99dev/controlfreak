@@ -76,6 +76,12 @@ export function SwipeTask({
         }}
         onPointerMove={(event) => {
           const g = gesture.current;
+          if (event.currentTarget.querySelector(".dragging")) {
+            gesture.current = null;
+            setDragging(false);
+            setOffset(0);
+            return;
+          }
           if (!g) return;
           const dx = event.clientX - g.x,
             dy = event.clientY - g.y;

@@ -1,3 +1,4 @@
+import { SectionTabs } from "./SectionTabs";
 import { useEffect, useState } from "react";
 import { Plus, LayoutGrid, List as ListIcon, Archive } from "lucide-react";
 import type { Note, Operation } from "../../domain/contracts";
@@ -5,10 +6,14 @@ import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
 export function Notes({
   notes,
+  section: selectedSection,
+  onSectionChange,
   onChange,
   onEditingChange,
 }: {
   notes: Note[];
+  section: string | null;
+  onSectionChange: (section: string | null) => void;
   onEditingChange: (editing: boolean) => void;
   onChange: (ops: Operation[]) => Promise<boolean>;
 }) {
@@ -42,6 +47,25 @@ export function Notes({
   };
   return (
     <section className="notes-page">
+      <SectionTabs>
+        <div className="tabs" aria-label="Note sections">
+          <button
+            className={selectedSection === null ? "active" : ""}
+            onClick={() => onSectionChange(null)}
+          >
+            All notes
+          </button>
+          {sections.map((section) => (
+            <button
+              key={section}
+              className={selectedSection === section ? "active" : ""}
+              onClick={() => onSectionChange(section)}
+            >
+              {section}
+            </button>
+          ))}
+        </div>
+      </SectionTabs>
       <div className="notes-toolbar">
         <Button
           variant="outline"
@@ -52,7 +76,10 @@ export function Notes({
               id: crypto.randomUUID(),
               title: "",
               body: "",
-              section: "",
+              section:
+                selectedSection === null || selectedSection === "Notes"
+                  ? ""
+                  : selectedSection,
               checklist: [],
               position: notes.length,
               revision: 0,
@@ -87,34 +114,40 @@ export function Notes({
           Save a recipe, checklist or anything to keep.
         </p>
       )}
-      {sections.map((section) => (
-        <section key={section}>
-          <h2 className="notes-section">{section}</h2>
-          <div className={`notes-collection notes-${layout}`}>
-            {active
-              .filter((note) => (note.section || "Notes") === section)
-              .map((note) => (
-                <button
-                  className="note-card"
-                  key={note.id}
-                  onClick={() => {
-                    setEntry("");
-                    setError("");
-                    setDraft(structuredClone(note));
-                  }}
-                >
-                  <strong>{note.title}</strong>
-                  <p>{note.body}</p>
-                  {note.checklist.slice(0, 4).map((line) => (
-                    <span className="note-preview-line" key={line.id}>
-                      {line.checked ? "☑" : "☐"} {line.text}
-                    </span>
-                  ))}
-                </button>
-              ))}
-          </div>
-        </section>
-      ))}
+      {sections
+        .filter(
+          (section) => selectedSection === null || selectedSection === section,
+        )
+        .map((section) => (
+          <section key={section}>
+            {selectedSection === null && (
+              <h2 className="notes-section">{section}</h2>
+            )}
+            <div className={`notes-collection notes-${layout}`}>
+              {active
+                .filter((note) => (note.section || "Notes") === section)
+                .map((note) => (
+                  <button
+                    className="note-card"
+                    key={note.id}
+                    onClick={() => {
+                      setEntry("");
+                      setError("");
+                      setDraft(structuredClone(note));
+                    }}
+                  >
+                    <strong>{note.title}</strong>
+                    <p>{note.body}</p>
+                    {note.checklist.slice(0, 4).map((line) => (
+                      <span className="note-preview-line" key={line.id}>
+                        {line.checked ? "☑" : "☐"} {line.text}
+                      </span>
+                    ))}
+                  </button>
+                ))}
+            </div>
+          </section>
+        ))}
       {draft && (
         <Dialog
           title={draft.revision ? "Edit note" : "New note"}

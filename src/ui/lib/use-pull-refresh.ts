@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 export function usePullRefresh(refresh: () => Promise<void>, blocked: boolean) {
   const [distance, setDistance] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const [ready, setReady] = useState(false);
   const running = useRef(false);
   useEffect(() => {
     let start: { x: number; y: number } | null = null;
@@ -12,6 +13,7 @@ export function usePullRefresh(refresh: () => Promise<void>, blocked: boolean) {
       start = null;
       pulled = 0;
       setDistance(0);
+      setReady(false);
     };
     const begin = (event: TouchEvent) => {
       if (
@@ -38,13 +40,18 @@ export function usePullRefresh(refresh: () => Promise<void>, blocked: boolean) {
         return;
       }
       if (y > 8) {
+        if (document.querySelector(".dragging")) {
+          reset();
+          return;
+        }
         event.preventDefault();
-        pulled = Math.min(y * 0.65, 110);
-        setDistance(pulled);
+        pulled = y;
+        setDistance(Math.min(y * 0.18, 90));
+        setReady(y >= window.innerHeight / 2);
       }
     };
     const end = () => {
-      const ready = pulled >= 70;
+      const ready = pulled >= window.innerHeight / 2;
       reset();
       if (!ready || running.current) return;
       running.current = true;
@@ -65,5 +72,5 @@ export function usePullRefresh(refresh: () => Promise<void>, blocked: boolean) {
       document.removeEventListener("touchcancel", reset);
     };
   }, [refresh, blocked]);
-  return { distance, refreshing };
+  return { distance, refreshing, ready };
 }

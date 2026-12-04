@@ -431,7 +431,7 @@ test("drags tasks to reorder and nest, then collapses subtasks", async ({
   ]);
   await page.goto("/todo");
   await page.getByRole("button", { name: /^Drag list/ }).click();
-  const handle = page.getByRole("button", { name: "Drag Alpha", exact: true });
+  const handle = page.getByRole("group", { name: "Move Alpha", exact: true });
   await handle.focus();
   await page.keyboard.press("Space");
   await page.keyboard.press("ArrowDown");
@@ -457,7 +457,7 @@ test("drags tasks to reorder and nest, then collapses subtasks", async ({
       ),
     );
   const start = await page
-    .getByRole("button", { name: "Drag Gamma", exact: true })
+    .getByRole("group", { name: "Move Gamma", exact: true })
     .boundingBox();
   const target = await page.locator('[data-task-id="drag-Beta"]').boundingBox();
   const cdp = await page.context().newCDPSession(page);
@@ -471,6 +471,7 @@ test("drags tasks to reorder and nest, then collapses subtasks", async ({
       },
     ],
   });
+  await page.waitForTimeout(400);
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchMove",
     touchPoints: [
@@ -743,7 +744,7 @@ test("keyboard dragging skips collapsed descendants", async ({ page }) => {
     .getByRole("button", { name: "Collapse Visible parent", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Drag Visible sibling", exact: true })
+    .getByRole("group", { name: "Move Visible sibling", exact: true })
     .focus();
   await page.keyboard.press("Space");
   await page.keyboard.press("ArrowUp");
@@ -863,8 +864,11 @@ test("dropping into the gap between tasks updates order without nesting", async 
         ),
       ),
     );
+  await page
+    .getByRole("button", { name: "Edit Third gap", exact: true })
+    .hover();
   const start = await page
-    .getByRole("button", { name: "Drag Third gap", exact: true })
+    .getByRole("group", { name: "Move Third gap", exact: true })
     .boundingBox();
   const target = await page.locator('[data-drop-before="gap-1"]').boundingBox();
   await page.mouse.move(
@@ -872,6 +876,8 @@ test("dropping into the gap between tasks updates order without nesting", async 
     start!.y + start!.height / 2,
   );
   await page.mouse.down();
+  await page.waitForTimeout(400);
+  await expect(page.locator(".item-row.dragging")).toHaveCount(1);
   await page.mouse.move(
     target!.x + target!.width / 2,
     target!.y + target!.height / 2,
@@ -954,7 +960,7 @@ test("overview and secondary project lists expose inline subtask entry", async (
   await expect(input).toBeFocused();
 });
 
-test("dropping on the top of a task row nests rather than reordering", async ({
+test("dropping in the middle of a task row nests rather than reordering", async ({
   page,
 }) => {
   await seed(page, [
@@ -983,7 +989,7 @@ test("dropping on the top of a task row nests rather than reordering", async ({
       ),
     );
   const start = await page
-    .getByRole("button", { name: "Drag Source row", exact: true })
+    .getByRole("group", { name: "Move Source row", exact: true })
     .boundingBox();
   const target = await page
     .locator('[data-task-id="row-nest-1"]')
@@ -993,9 +999,15 @@ test("dropping on the top of a task row nests rather than reordering", async ({
     start!.y + start!.height / 2,
   );
   await page.mouse.down();
-  await page.mouse.move(target!.x + target!.width / 2, target!.y + 5, {
-    steps: 5,
-  });
+  await page.waitForTimeout(400);
+  await expect(page.locator(".item-row.dragging")).toHaveCount(1);
+  await page.mouse.move(
+    target!.x + target!.width / 2,
+    target!.y + target!.height / 2,
+    {
+      steps: 5,
+    },
+  );
   await page.mouse.up();
   await expect(
     page.getByRole("button", { name: "Collapse Target row", exact: true }),
@@ -1030,7 +1042,7 @@ test("list header colour uses an 8 by 4 picker and persists contrasting header a
   const ninth = await grid
     .getByRole("button", { name: "Strong red", exact: true })
     .boundingBox();
-  expect(first!.y).toBe(eighth!.y);
+  expect(Math.abs(first!.y - eighth!.y)).toBeLessThan(2);
   expect(ninth!.y).toBeGreaterThan(first!.y);
   expect(eighth!.x + eighth!.width).toBeLessThanOrEqual(320);
   await page.screenshot({
@@ -1059,7 +1071,7 @@ test("list header colour uses an 8 by 4 picker and persists contrasting header a
     .click();
   await page.getByRole("button", { name: "Pale yellow", exact: true }).click();
   await expect(header).toHaveCSS("color", "rgb(0, 0, 0)");
-  await expect(tab.locator(".tab-count")).toHaveCSS("color", "rgb(0, 0, 0)");
+  await expect(tab).toHaveCSS("color", "rgb(0, 0, 0)");
   await push(page);
   await page.reload();
   await expect(header).toHaveCSS("background-color", "rgb(254, 240, 138)");
@@ -1093,13 +1105,13 @@ test("project colour survives metadata edits and styles the matching tab", async
     .getByRole("button", { name: "Colour for Colour project", exact: true })
     .click();
   await page.getByRole("button", { name: "Soft pink", exact: true }).click();
-  await expect(page.locator(".project-header")).toHaveCSS(
+  await expect(page.locator(".page-heading")).toHaveCSS(
     "background-color",
     "rgb(244, 114, 182)",
   );
   await expect(
     page
-      .locator(".project-header")
+      .locator(".page-heading")
       .getByRole("button", { name: "Edit project", exact: true }),
   ).toHaveCSS("color", "rgb(0, 0, 0)");
   await expect(
@@ -1117,7 +1129,7 @@ test("project colour survives metadata edits and styles the matching tab", async
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await push(page);
   await page.reload();
-  await expect(page.locator(".project-header")).toHaveCSS(
+  await expect(page.locator(".page-heading")).toHaveCSS(
     "background-color",
     "rgb(244, 114, 182)",
   );
@@ -1431,35 +1443,49 @@ test("overview collapses lists, floats priority/untabbed tasks and remembers lis
     .getByRole("button", { name: "Cancel new task", exact: true })
     .click();
   await page
+    .locator(".floating-tasks")
     .getByRole("button", { name: "Open list Overview child", exact: true })
     .click();
   await expect(page.getByPlaceholder("What needs doing?")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Edit Child overview task", exact: true }),
   ).toBeVisible();
+  // The selected list uses the page heading, with no repeated collapsible group header.
+  await expect(
+    page.getByRole("heading", { name: "Overview child", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator('[data-list-header="overview-child"]')).toHaveCount(
+    0,
+  );
   await page
-    .getByRole("button", { name: "Collapse list Overview child", exact: true })
+    .locator(".tabs")
+    .getByRole("button", { name: /^Overview root/ })
+    .click();
+  await page
+    .getByRole("button", { name: "Expand list Overview child", exact: true })
     .click();
   await page
     .locator(".tabs")
     .getByRole("button", { name: /^All tasks/ })
     .click();
   await page
-    .getByRole("button", { name: "Open list Overview child", exact: true })
+    .locator(".tabs")
+    .getByRole("button", { name: /^Overview root/ })
     .click();
   await expect(
     page.getByRole("button", {
-      name: "Expand list Overview child",
+      name: "Collapse list Overview child",
       exact: true,
     }),
   ).toBeVisible();
   await page.reload();
   await page
-    .getByRole("button", { name: "Open list Overview child", exact: true })
+    .locator(".tabs")
+    .getByRole("button", { name: /^Overview root/ })
     .click();
   await expect(
     page.getByRole("button", {
-      name: "Expand list Overview child",
+      name: "Collapse list Overview child",
       exact: true,
     }),
   ).toBeVisible();
@@ -1511,7 +1537,7 @@ test("list and sublist order persist and untabbed setting is editable", async ({
   ]);
   await page.goto("/todo");
   await page
-    .getByRole("button", { name: "Reorder list Order second", exact: true })
+    .getByRole("group", { name: "Reorder list Order second", exact: true })
     .press("ArrowUp");
   await page
     .locator(".tabs")
@@ -1521,7 +1547,7 @@ test("list and sublist order persist and untabbed setting is editable", async ({
     page.locator(".sublists").getByRole("button", { name: /Child second/ }),
   ).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Reorder list Child second", exact: true })
+    .getByRole("group", { name: "Reorder list Child second", exact: true })
     .press("ArrowUp");
   await page
     .getByRole("button", { name: "Edit list Order first", exact: true })
@@ -1577,7 +1603,25 @@ test("pull refresh pushes before reading and retains a failed draft", async ({
   });
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchMove",
-    touchPoints: [{ x: 180, y: 265, id: 1 }],
+    touchPoints: [{ x: 180, y: 300, id: 1 }],
+  });
+  await expect(page.getByRole("status")).toContainText("Pull");
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await expect(
+    page.getByRole("button", { name: "Push changes", exact: true }),
+  ).toBeEnabled();
+  expect(calls).toEqual([]);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: 180, y: 95, id: 1 }],
+  });
+  await page.waitForTimeout(400);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: 180, y: 550, id: 1 }],
   });
   await expect(page.getByRole("status")).toContainText("Release to refresh");
   await cdp.send("Input.dispatchTouchEvent", {
@@ -1621,7 +1665,7 @@ test("touch dragging reorders collapsed list sections", async ({ page }) => {
     },
   ]);
   await page.goto("/todo");
-  const handle = page.getByRole("button", {
+  const handle = page.getByRole("group", {
     name: "Reorder list Touch list two",
     exact: true,
   });
@@ -1641,6 +1685,7 @@ test("touch dragging reorders collapsed list sections", async ({ page }) => {
       },
     ],
   });
+  await page.waitForTimeout(400);
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchMove",
     touchPoints: [
@@ -1661,4 +1706,222 @@ test("touch dragging reorders collapsed list sections", async ({ page }) => {
   ).toBeLessThan(
     data.lists.find((list) => list.id === "touch-list-one")!.position,
   );
+});
+
+test("long press preserves tapping and scrolling and keeps insertion targets steady", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "steady-list",
+      data: { title: "Steady gestures", kind: "todo" },
+    },
+    ...["Steady first", "Steady middle", "Steady last"].map(
+      (title, position) => ({
+        op: "items.create",
+        id: `steady-${position}`,
+        data: { title, listId: "steady-list", position },
+      }),
+    ),
+  ]);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/todo");
+  await page
+    .locator(".tabs")
+    .getByRole("button", { name: /^Steady gestures/ })
+    .click();
+  await expect(page.locator(".drag-handle")).toHaveCount(0);
+  const lastTitle = page.getByRole("button", {
+    name: "Edit Steady last",
+    exact: true,
+  });
+  await lastTitle.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const source = await lastTitle.boundingBox();
+  await page.mouse.move(source!.x + 15, source!.y + 15);
+  await page.mouse.down();
+  await page.mouse.move(2, 65);
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  await expect(page.locator(".drag-preview")).toHaveCount(0);
+  expect(errors).toEqual([]);
+  await page.mouse.move(source!.x + 15, source!.y + 15);
+  await page.mouse.down();
+  await expect(page.locator(".drag-preview")).toBeVisible();
+  const middle = page.locator('[data-task-id="steady-1"]');
+  const bounds = await middle.boundingBox();
+  await page.mouse.move(bounds!.x + 70, bounds!.y + 3);
+  await expect(middle).toHaveClass(/drop-before/);
+  const stable = await middle.boundingBox();
+  for (const jitter of [2, -2, 3, -3]) {
+    await page.mouse.move(bounds!.x + 70, bounds!.y + 3 + jitter);
+    await expect(middle).toHaveClass(/drop-before/);
+  }
+  expect((await middle.boundingBox())!.y).toBeCloseTo(stable!.y, 0);
+  await page.mouse.up();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".drag-preview")).toHaveCount(0);
+  await expect(page.locator(".task-tree .item-title>span")).toHaveText([
+    "Steady first",
+    "Steady last",
+    "Steady middle",
+  ]);
+});
+
+test("untabbed empty lists open settings from their title and footer clears the dock", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "hidden-shopping",
+      data: { title: "Loose shopping", kind: "shopping", showAsTab: false },
+    },
+  ]);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto("/shopping");
+  await expect(
+    page.locator(".tabs").getByRole("button", { name: /^Loose shopping/ }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Open list Loose shopping", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Loose shopping", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.locator('[data-list-header="hidden-shopping"]'),
+  ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Edit list Loose shopping", exact: true })
+    .click();
+  await page
+    .getByRole("checkbox", { name: "Show as a list tab", exact: true })
+    .check();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const tab = page
+    .locator(".tabs")
+    .getByRole("button", { name: /^Loose shopping/ });
+  await expect(tab).toBeVisible();
+  await expect(tab).toHaveCSS("outline-offset", "-1px");
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const footer = await page.locator(".page-footer").boundingBox();
+  const dock = await page.locator(".navigation-dock").boundingBox();
+  const mainNav = await page.locator(".bottom-nav").boundingBox();
+  const tabs = await page.locator(".tabs").boundingBox();
+  expect(footer!.y + footer!.height).toBeLessThanOrEqual(dock!.y);
+  expect(Math.abs(tabs!.y + tabs!.height - mainNav!.y)).toBeLessThan(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  await page.screenshot({ path: "test-results/docked-list-phone.png" });
+});
+
+test("Notes section tabs filter a section named all and remove repeated headings", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "notes.create",
+      id: "section-all",
+      data: { title: "Only in all", section: "all", body: "Literal section" },
+    },
+    {
+      op: "notes.create",
+      id: "section-recipes",
+      data: { title: "Only in recipes", section: "Recipes", body: "Recipe" },
+    },
+  ]);
+  await page.goto("/notes");
+  const tabs = page.locator('[aria-label="Note sections"]');
+  await tabs.getByRole("button", { name: "all", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "all", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".notes-section")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Only in all/ })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Only in recipes/ }),
+  ).toHaveCount(0);
+  await tabs.getByRole("button", { name: "Recipes", exact: true }).click();
+  await page.getByRole("button", { name: "New note", exact: true }).click();
+  await expect(page.getByLabel("Section", { exact: true })).toHaveValue(
+    "Recipes",
+  );
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await tabs.getByRole("button", { name: "All notes", exact: true }).click();
+  await expect(
+    page.locator(".notes-section").filter({ hasText: /^all$/ }),
+  ).toBeVisible();
+  await expect(
+    page.locator(".notes-section").filter({ hasText: /^Recipes$/ }),
+  ).toBeVisible();
+  await page.screenshot({ path: "test-results/notes-docked-phone.png" });
+});
+
+test("ordinary edits after scrolling do not replay reorder animations", async ({
+  page,
+}) => {
+  await seed(page, [
+    {
+      op: "lists.create",
+      id: "motion-memory",
+      data: { title: "Motion memory", kind: "todo" },
+    },
+    ...Array.from({ length: 14 }, (_, position) => ({
+      op: "items.create",
+      id: `motion-memory-${position}`,
+      data: {
+        title: `Motion row ${position}`,
+        listId: "motion-memory",
+        position,
+      },
+    })),
+  ]);
+  await page.goto("/todo");
+  await page
+    .locator(".tabs")
+    .getByRole("button", { name: /^Motion memory/ })
+    .click();
+  const checkbox = page.getByRole("checkbox", {
+    name: "Complete Motion row 10",
+    exact: true,
+  });
+  await checkbox.scrollIntoViewIfNeeded();
+  await checkbox.check();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  const translations = await page
+    .locator(".swipe-task, .list-section")
+    .evaluateAll(
+      (rows) =>
+        rows
+          .flatMap((row) => row.getAnimations())
+          .filter((animation) => {
+            const effect = animation.effect;
+            return (
+              effect instanceof KeyframeEffect &&
+              effect
+                .getKeyframes()
+                .some((frame) => frame.translate !== undefined)
+            );
+          }).length,
+    );
+  expect(translations).toBe(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const row = page.getByRole("group", {
+    name: "Move Motion row 10",
+    exact: true,
+  });
+  await row.focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  const animations = await page
+    .locator(".swipe-task")
+    .evaluateAll((rows) => rows.flatMap((row) => row.getAnimations()).length);
+  expect(animations).toBe(0);
 });

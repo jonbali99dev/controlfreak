@@ -1,3 +1,5 @@
+import { SectionTabs } from "./components/SectionTabs";
+import { Collapse } from "./components/Collapse";
 import { ListSections } from "./components/ListSections";
 import { usePullRefresh } from "./lib/use-pull-refresh";
 import { Notes } from "./components/Notes";
@@ -22,7 +24,6 @@ import {
   SlidersHorizontal,
   X,
   UserRound,
-  Bell,
   Upload,
   Download,
   Undo2,
@@ -87,6 +88,7 @@ export function App() {
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
   const [noteEditing, setNoteEditing] = useState(false);
+  const [notesSection, setNotesSection] = useState<string | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const [controls, setControls] = useState(false);
   const [colourTarget, setColourTarget] = useState<{
@@ -128,6 +130,20 @@ export function App() {
     return () => clearInterval(timer);
   }, []);
   const [view, setView] = useState(route);
+  const dock = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = dock.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => {
+      document.documentElement.style.setProperty(
+        "--dock-height",
+        `${element.getBoundingClientRect().height}px`,
+      );
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [view]);
+
   const [state, setState] = useState<Workspace>(emptyWorkspace);
   const [loaded, setLoaded] = useState(false);
   const [selected, setSelected] = useState("all");
@@ -336,7 +352,11 @@ export function App() {
     }
     await load();
   }, [load, pushChanges]);
-  const { distance: pullDistance, refreshing } = usePullRefresh(
+  const {
+    distance: pullDistance,
+    refreshing,
+    ready: pullReady,
+  } = usePullRefresh(
     refreshWorkspace,
     Boolean(
       editor || importOpen || colourTarget || noteEditing || busy || !loaded,
@@ -501,6 +521,32 @@ export function App() {
     }),
   );
   const counts = useMemo(() => dueCounts(state, today), [state, today]);
+  const attentionItems = visibleItems(state).filter(
+    (item) =>
+      !item.completed &&
+      (item.urgent || (item.dueDate && item.dueDate <= today)),
+  );
+  const projectDue = (id: string) =>
+    attentionItems.filter(
+      (item) =>
+        state.lists.find((list) => list.id === item.listId)?.projectId === id,
+    ).length;
+  const listAttention = (list: List) =>
+    attentionItems.filter((item) => {
+      let source = state.lists.find((entry) => entry.id === item.listId);
+      const visited = new Set<string>();
+      while (source && !visited.has(source.id)) {
+        if (source.id === list.id) return true;
+        visited.add(source.id);
+        source = state.lists.find((entry) => entry.id === source!.parentId);
+      }
+      return false;
+    }).length;
+  const segmentAttention = (segment: "todo" | "shopping") =>
+    attentionItems.filter(
+      (item) =>
+        state.lists.find((list) => list.id === item.listId)?.kind === segment,
+    ).length;
   const dueCount = (list?: List) =>
     list ? counts.byList.get(list.id) || 0 : counts.all;
   const overviewItems = useMemo(() => {
@@ -676,7 +722,9 @@ export function App() {
   );
   const selectedLists = actualSelected
     ? activeLists.filter(
-        (x) => x.parentId === actualSelected.id && x.showAsTab !== false,
+        (x) =>
+          x.parentId === (actualSelected.parentId || actualSelected.id) &&
+          x.showAsTab !== false,
       )
     : [];
   const matchesDate = (item: Item) =>
@@ -715,9 +763,9 @@ export function App() {
         <div className="pull-refresh" role="status">
           {refreshing
             ? "Pushing & refreshing…"
-            : pullDistance >= 70
+            : pullReady
               ? "Release to refresh"
-              : "Pull to refresh"}
+              : "Pull halfway to refresh"}
         </div>
       )}
       <header className="brand">
@@ -822,18 +870,77 @@ export function App() {
         />
       )}
       <main>
-        <div className="page-heading">
-          <h1>{labels[view]}</h1>
-          <button
-            className="notification-box"
-            onClick={() => {
-              navigate("home");
-            }}
-            aria-label={`${dueCount()} tasks due`}
-          >
-            <Bell size={15} />
-            <span>{dueCount()} due</span>
-          </button>
+        <div
+          className={`page-heading ${colourClass(view === "projects" ? project?.color : actualSelected?.color)}`}
+          style={colourStyle(
+            view === "projects"
+              ? project?.color
+              : view === "todo" || view === "shopping"
+                ? actualSelected?.color
+                : null,
+          )}
+        >
+          <h1>
+            {view === "projects"
+              ? project?.title || labels[view]
+              : view === "notes" && notesSection !== null
+                ? notesSection
+                : (view === "todo" || view === "shopping") && actualSelected
+                  ? actualSelected.title
+                  : labels[view]}
+          </h1>
+          <div className="page-actions">
+            {(view === "todo" || view === "shopping") && actualSelected && (
+              <>
+                <ColourTrigger
+                  title={actualSelected.title}
+                  value={actualSelected.color}
+                  onClick={() =>
+                    setColourTarget({ entity: "lists", id: actualSelected.id })
+                  }
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Add item to ${actualSelected.title}`}
+                  onClick={() => addToList(actualSelected)}
+                >
+                  <Plus size={18} />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Edit list ${actualSelected.title}`}
+                  onClick={() =>
+                    setEditor({ entity: "lists", record: actualSelected })
+                  }
+                >
+                  <SlidersHorizontal size={18} />
+                </Button>
+              </>
+            )}
+            {view === "projects" && project && (
+              <>
+                <ColourTrigger
+                  title={project.title}
+                  value={project.color}
+                  onClick={() =>
+                    setColourTarget({ entity: "projects", id: project.id })
+                  }
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Edit project"
+                  onClick={() =>
+                    setEditor({ entity: "projects", record: project })
+                  }
+                >
+                  <SlidersHorizontal size={18} />
+                </Button>
+              </>
+            )}
+          </div>
         </div>
         {error && !editor && (
           <div role="alert" className="error">
@@ -901,6 +1008,8 @@ export function App() {
             ) : view === "notes" ? (
               <Notes
                 notes={state.notes ?? []}
+                section={notesSection}
+                onSectionChange={setNotesSection}
                 onChange={mutate}
                 onEditingChange={setNoteEditing}
               />
@@ -938,61 +1047,37 @@ export function App() {
               </section>
             ) : view === "projects" ? (
               <>
-                <div className="tabs" aria-label="Projects">
-                  {activeProjects.map((p) => (
-                    <button
-                      key={p.id}
-                      className={`${p.id === project?.id ? "active" : ""} ${colourClass(p.color)}`}
-                      style={colourStyle(p.color)}
-                      onClick={() => {
-                        setProjectId(p.id);
-                        history.replaceState({}, "", `/projects/${p.id}`);
-                      }}
+                <SectionTabs>
+                  <div className="tabs" aria-label="Projects">
+                    {activeProjects.map((p) => (
+                      <button
+                        key={p.id}
+                        className={`${p.id === project?.id ? "active" : ""} ${colourClass(p.color)}`}
+                        style={colourStyle(p.color)}
+                        onClick={() => {
+                          setProjectId(p.id);
+                          history.replaceState({}, "", `/projects/${p.id}`);
+                        }}
+                      >
+                        {p.activity && <span className="activity-dot" />}
+                        {p.code}
+                        <span>{p.title}</span>
+                        {projectDue(p.id) > 0 && (
+                          <span className="tab-count">{projectDue(p.id)}</span>
+                        )}
+                      </button>
+                    ))}
+                    <Button
+                      variant="ghost"
+                      onClick={() => setEditor({ entity: "projects" })}
                     >
-                      {p.activity && <span className="activity-dot" />}
-                      {p.code}
-                      <span>{p.title}</span>
-                    </button>
-                  ))}
-                  <Button
-                    variant="ghost"
-                    onClick={() => setEditor({ entity: "projects" })}
-                  >
-                    <Plus size={16} />
-                    New project
-                  </Button>
-                </div>
+                      <Plus size={16} />
+                      New project
+                    </Button>
+                  </div>
+                </SectionTabs>
                 {project ? (
                   <section>
-                    <div
-                      className={`project-header ${colourClass(project.color)}`}
-                      style={colourStyle(project.color)}
-                    >
-                      <div className="heading-title">
-                        <h2>{project.title}</h2>
-                        <ColourTrigger
-                          title={project.title}
-                          value={project.color}
-                          onClick={() =>
-                            setColourTarget({
-                              entity: "projects",
-                              id: project.id,
-                            })
-                          }
-                        />
-                      </div>
-                      <Button
-                        variant="outline"
-                        className="project-edit"
-                        aria-label="Edit project"
-                        onClick={() =>
-                          setEditor({ entity: "projects", record: project })
-                        }
-                      >
-                        <SlidersHorizontal size={16} />
-                        <span>Edit project</span>
-                      </Button>
-                    </div>
                     <p className="project-goal">
                       {project.goal || "Give this project a clear goal."}
                     </p>
@@ -1129,7 +1214,7 @@ export function App() {
                             {list.title}
                           </span>
                           <span>
-                            {dueCount(list)}
+                            {listAttention(list)}
                             <ChevronRight size={16} />
                           </span>
                         </button>
@@ -1180,43 +1265,45 @@ export function App() {
               </>
             ) : (
               <>
-                <div className="tabs" aria-label="Lists">
-                  <button
-                    className={selected === "all" ? "active" : ""}
-                    onClick={() => setSelected("all")}
-                  >
-                    {view === "todo" ? "All tasks" : "All shopping"}
-                    <span className="tab-count">
-                      {view === "todo"
-                        ? dueCount()
-                        : currentItems.filter((x) => !x.completed).length}
-                    </span>
-                  </button>
-                  {activeLists
-                    .filter((x) => !x.parentId && x.showAsTab !== false)
-                    .map((list) => (
-                      <button
-                        key={list.id}
-                        className={`${selected === list.id || actualSelected?.parentId === list.id ? "active" : ""} ${colourClass(list.color)}`}
-                        style={colourStyle(list.color)}
-                        onClick={() => setSelected(list.id)}
-                      >
-                        {list.title}
-                        {view === "todo" && (
-                          <span className="tab-count">{dueCount(list)}</span>
-                        )}
-                      </button>
-                    ))}
-                  <Button
-                    variant="ghost"
-                    onClick={() =>
-                      setEditor({ entity: "lists", defaults: { kind } })
-                    }
-                  >
-                    <Plus size={16} />
-                    New list
-                  </Button>
-                </div>
+                <SectionTabs>
+                  <div className="tabs" aria-label="Lists">
+                    <button
+                      className={selected === "all" ? "active" : ""}
+                      onClick={() => setSelected("all")}
+                    >
+                      {view === "todo" ? "All tasks" : "All shopping"}
+                      <span className="tab-count">
+                        {segmentAttention(kind)}
+                      </span>
+                    </button>
+                    {activeLists
+                      .filter((x) => !x.parentId && x.showAsTab !== false)
+                      .map((list) => (
+                        <button
+                          key={list.id}
+                          className={`${selected === list.id || actualSelected?.parentId === list.id ? "active" : ""} ${colourClass(list.color)}`}
+                          style={colourStyle(list.color)}
+                          onClick={() => setSelected(list.id)}
+                        >
+                          {list.title}
+                          {listAttention(list) > 0 && (
+                            <span className="tab-count">
+                              {listAttention(list)}
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    <Button
+                      variant="ghost"
+                      onClick={() =>
+                        setEditor({ entity: "lists", defaults: { kind } })
+                      }
+                    >
+                      <Plus size={16} />
+                      New list
+                    </Button>
+                  </div>
+                </SectionTabs>
                 {actualSelected && !actualSelected.parentId && (
                   <div className="list-tools">
                     <Button
@@ -1238,19 +1325,25 @@ export function App() {
                   </div>
                 )}
                 {selectedLists.length > 0 && (
-                  <div className="sublists">
-                    {selectedLists.map((list) => (
-                      <button
-                        key={list.id}
-                        className={colourClass(list.color)}
-                        style={colourStyle(list.color)}
-                        onClick={() => setSelected(list.id)}
-                      >
-                        ↳ {list.title}
-                        <span>{dueCount(list)}</span>
-                      </button>
-                    ))}
-                  </div>
+                  <SectionTabs>
+                    <div className="sublists">
+                      {selectedLists.map((list) => (
+                        <button
+                          key={list.id}
+                          className={`${selected === list.id ? "active" : ""} ${colourClass(list.color)}`}
+                          style={colourStyle(list.color)}
+                          onClick={() => setSelected(list.id)}
+                        >
+                          ↳ {list.title}
+                          {listAttention(list) > 0 && (
+                            <span className="tab-count">
+                              {listAttention(list)}
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </SectionTabs>
                 )}
                 {selected === "all" && (
                   <form className="quick-entry" onSubmit={addQuick}>
@@ -1333,7 +1426,7 @@ export function App() {
                             />
                             Priority & loose tasks
                           </button>
-                          {floatingOpen && (
+                          <Collapse open={floatingOpen}>
                             <>
                               {priorityItems.length > 0 && (
                                 <>
@@ -1357,7 +1450,7 @@ export function App() {
                                 </p>
                               )}
                             </>
-                          )}
+                          </Collapse>
                         </section>
                       </>
                     )}
@@ -1371,9 +1464,10 @@ export function App() {
                         ).length
                       }
                       onAdd={addToList}
-                      onEdit={(list) =>
-                        setEditor({ entity: "lists", record: list })
-                      }
+                      onNavigate={(list) => {
+                        setSelected(list.id);
+                        setFilter("all");
+                      }}
                       onColour={(list) =>
                         setColourTarget({ entity: "lists", id: list.id })
                       }
@@ -1463,30 +1557,49 @@ export function App() {
         )}
       </main>
       {view !== "home" && (
-        <nav className="bottom-nav" aria-label="Main navigation">
-          {(
-            [
-              ["todo", LayoutList],
-              ["projects", Folder],
-              ["shopping", ShoppingBag],
-              ["notes", NotebookPen],
-            ] as const
-          ).map(([next, Icon]) => (
-            <a
-              href={`/${next}`}
-              key={next}
-              aria-current={view === next ? "page" : undefined}
-              onClick={(e) => {
-                e.preventDefault();
-                navigate(next);
-              }}
-            >
-              <Icon size={20} />
-              <span>{labels[next]}</span>
-              {next === "todo" && dueCount() > 0 && <b>{dueCount()}</b>}
-            </a>
-          ))}
-        </nav>
+        <div className="navigation-dock" ref={dock}>
+          <div id="section-tabs" />
+          <nav className="bottom-nav" aria-label="Main navigation">
+            {(
+              [
+                ["todo", LayoutList],
+                ["projects", Folder],
+                ["shopping", ShoppingBag],
+                ["notes", NotebookPen],
+              ] as const
+            ).map(([next, Icon]) => (
+              <a
+                href={`/${next}`}
+                key={next}
+                aria-current={view === next ? "page" : undefined}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate(next);
+                }}
+              >
+                <Icon size={20} />
+                <span>{labels[next]}</span>
+                {(() => {
+                  const count = attentionItems.filter((item) => {
+                    const list = state.lists.find(
+                      (list) => list.id === item.listId,
+                    );
+                    return next === "projects"
+                      ? Boolean(list?.projectId)
+                      : next === "todo"
+                        ? list?.kind === "todo"
+                        : next === "shopping"
+                          ? list?.kind === "shopping"
+                          : false;
+                  }).length;
+                  return count > 0 ? (
+                    <b aria-label={`${count} tasks need attention`}>{count}</b>
+                  ) : null;
+                })()}
+              </a>
+            ))}
+          </nav>
+        </div>
       )}
       {colourTarget && colourRecord && (
         <ColourPicker

@@ -1,13 +1,10 @@
-import { useRef, useState, type ReactNode } from "react";
-import {
-  ChevronRight,
-  GripVertical,
-  Plus,
-  SlidersHorizontal,
-} from "lucide-react";
+import { useRef, useState, useLayoutEffect, type ReactNode } from "react";
+import { ChevronRight, Plus } from "lucide-react";
 import type { List } from "../../domain/contracts";
 import { ColourTrigger } from "./ColourPicker";
 import { colourClass, colourStyle } from "../lib/colours";
+import { useHoldDrag } from "../lib/use-hold-drag";
+import { Collapse } from "./Collapse";
 import { Button } from "./ui/button";
 
 export function ListSections({
@@ -17,8 +14,8 @@ export function ListSections({
   count,
   renderItems,
   onAdd,
-  onEdit,
   onColour,
+  onNavigate,
   onMove,
 }: {
   lists: List[];
@@ -27,8 +24,8 @@ export function ListSections({
   count: (list: List) => number;
   renderItems: (list: List) => ReactNode;
   onAdd: (list: List) => void;
-  onEdit: (list: List) => void;
   onColour: (list: List) => void;
+  onNavigate: (list: List) => void;
   onMove: (source: List, target: List, after: boolean) => void;
 }) {
   const [preferences, setPreferences] = useState<Record<string, boolean>>(
@@ -65,6 +62,83 @@ export function ListSections({
     if (current && current.source.id !== current.target.id)
       onMove(current.source, current.target, current.after);
   };
+  const container = useRef<HTMLDivElement>(null);
+  const positions = useRef(new Map<string, number>());
+  const previousSelected = useRef(selected);
+  const previousSiblings = useRef(new Map<string, string>());
+  useLayoutEffect(() => {
+    const next = new Map<string, number>();
+    const siblings = new Map<string, string>();
+    lists.forEach((list) => {
+      const parent = list.parentId || "root";
+      siblings.set(parent, `${siblings.get(parent) || ""}|${list.id}`);
+    });
+    container.current
+      ?.querySelectorAll<HTMLElement>("[data-list-id]")
+      .forEach((row) => {
+        row.getAnimations().forEach((animation) => animation.cancel());
+        const top = row.getBoundingClientRect().top + window.scrollY;
+        const old = positions.current.get(row.dataset.listId!);
+        const parent =
+          lists.find((list) => list.id === row.dataset.listId)?.parentId ||
+          "root";
+        if (
+          previousSelected.current === selected &&
+          previousSiblings.current.get(parent) !== siblings.get(parent) &&
+          old !== undefined &&
+          old !== top &&
+          !matchMedia("(prefers-reduced-motion: reduce)").matches
+        )
+          row.animate(
+            [{ translate: `0 ${old - top}px` }, { translate: "0 0" }],
+            { duration: 240, easing: "cubic-bezier(.2,.7,.3,1)" },
+          );
+        next.set(row.dataset.listId!, top);
+      });
+    positions.current = next;
+    previousSelected.current = selected;
+    previousSiblings.current = siblings;
+  });
+  const hold = useHoldDrag<List>({
+    start: (list) => update({ source: list, target: list, after: false }),
+    move: (list, x, y) => {
+      void x;
+      const headers = [
+        ...(container.current?.querySelectorAll<HTMLElement>(
+          "[data-list-header]",
+        ) || []),
+      ];
+      const candidates = headers
+        .map((header) => ({
+          header,
+          target: lists.find((row) => row.id === header.dataset.listHeader),
+          rect: header.getBoundingClientRect(),
+        }))
+        .filter(
+          ({ target }) =>
+            target &&
+            target.id !== list.id &&
+            target.parentId === list.parentId,
+        );
+      candidates.sort(
+        (a, b) =>
+          Math.max(a.rect.top - y, 0, y - a.rect.bottom) -
+          Math.max(b.rect.top - y, 0, y - b.rect.bottom),
+      );
+      const nearest = candidates[0];
+      if (!nearest?.target) return;
+      const old = dragging.current;
+      const middle = nearest.rect.top + nearest.rect.height / 2;
+      const after =
+        old?.target.id === nearest.target.id && Math.abs(y - middle) < 7
+          ? old.after
+          : y > middle;
+      if (old?.target.id !== nearest.target.id || old.after !== after)
+        update({ source: list, target: nearest.target, after });
+    },
+    finish,
+    cancel: () => update(null),
+  });
   const render = (list: List): ReactNode => {
     const key = `${scope}:${selected}:${list.id}`;
     const closed =
@@ -85,41 +159,14 @@ export function ListSections({
         data-list-id={list.id}
         className={`task-section list-section ${drag?.target.id === list.id && drag.source.id !== list.id ? (drag.after ? "list-drop-after" : "list-drop-before") : ""}`}
       >
-        <div
-          data-list-header={list.id}
-          className={`section-label ${colourClass(list.color)}`}
-          style={colourStyle(list.color)}
-        >
-          <button
-            className="drag-handle"
+        {(selected === "all" || list.id !== selected) && (
+          <div
+            {...hold(list)}
+            role="group"
+            tabIndex={0}
             aria-label={`Reorder list ${list.title}`}
-            aria-pressed={drag?.source.id === list.id}
-            onPointerDown={(e) => {
-              if (e.button !== 0) return;
-              e.currentTarget.setPointerCapture(e.pointerId);
-              update({ source: list, target: list, after: false });
-            }}
-            onPointerMove={(e) => {
-              if (dragging.current?.source.id !== list.id) return;
-              const header = document
-                .elementFromPoint(e.clientX, e.clientY)
-                ?.closest<HTMLElement>("[data-list-header]");
-              const target = lists.find(
-                (row) => row.id === header?.dataset.listHeader,
-              );
-              if (header && target && target.parentId === list.parentId)
-                update({
-                  source: list,
-                  target,
-                  after:
-                    e.clientY >
-                    header.getBoundingClientRect().top +
-                      header.getBoundingClientRect().height / 2,
-                });
-            }}
-            onPointerUp={finish}
-            onPointerCancel={() => update(null)}
             onKeyDown={(e) => {
+              if (e.target !== e.currentTarget) return;
               if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
               e.preventDefault();
               const siblings = lists.filter(
@@ -132,50 +179,50 @@ export function ListSections({
                 ];
               if (target) onMove(list, target, e.key === "ArrowDown");
             }}
+            data-list-header={list.id}
+            className={`section-label ${colourClass(list.color)} ${drag?.source.id === list.id ? "dragging" : ""}`}
+            style={colourStyle(list.color)}
           >
-            <GripVertical size={16} />
-          </button>
-          <button
-            className="list-collapse"
-            aria-label={`${closed ? "Expand" : "Collapse"} list ${list.title}`}
-            aria-expanded={!closed}
-            onClick={() => toggle(!closed)}
-          >
-            <ChevronRight size={16} className={closed ? "" : "expanded"} />
-            <h2>{list.title}</h2>
-            <span>{count(list)}</span>
-          </button>
-          <ColourTrigger
-            title={list.title}
-            value={list.color}
-            onClick={() => onColour(list)}
-          />
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`Edit list ${list.title}`}
-            onClick={() => onEdit(list)}
-          >
-            <SlidersHorizontal size={16} />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`Add item to ${list.title}`}
-            onClick={() => {
-              toggle(false);
-              onAdd(list);
-            }}
-          >
-            <Plus size={18} />
-          </Button>
-        </div>
-        {!closed && (
+            <button
+              className="list-collapse"
+              aria-label={`${closed ? "Expand" : "Collapse"} list ${list.title}`}
+              aria-expanded={!closed}
+              onClick={() => toggle(!closed)}
+            >
+              <ChevronRight size={16} className={closed ? "" : "expanded"} />
+            </button>
+            <button
+              className="list-heading-link"
+              aria-label={`Open list ${list.title}`}
+              onClick={() => onNavigate(list)}
+            >
+              <h2>{list.title}</h2>
+              <span>{count(list)}</span>
+            </button>
+            <ColourTrigger
+              title={list.title}
+              value={list.color}
+              onClick={() => onColour(list)}
+            />
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={`Add item to ${list.title}`}
+              onClick={() => {
+                toggle(false);
+                onAdd(list);
+              }}
+            >
+              <Plus size={18} />
+            </Button>
+          </div>
+        )}
+        <Collapse open={list.id === selected || !closed}>
           <div className="list-content">
             {renderItems(list)}
             {lists.filter((child) => child.parentId === list.id).map(render)}
           </div>
-        )}
+        </Collapse>
       </section>
     );
   };
@@ -184,7 +231,7 @@ export function ListSections({
       ? lists.filter((list) => !list.parentId)
       : lists.filter((list) => list.id === selected);
   return (
-    <div className="list-sections">
+    <div className="list-sections" ref={container}>
       {roots.map(render)}
       <span className="sr-only" aria-live="polite">
         {drag

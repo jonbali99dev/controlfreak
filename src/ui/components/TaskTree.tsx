@@ -1,7 +1,10 @@
 import { SwipeTask } from "./SwipeTask";
 import { useRef, useState, useLayoutEffect } from "react";
-import { Check, ChevronRight, GripVertical } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import type { Item, List } from "../../domain/contracts";
+import { useHoldDrag } from "../lib/use-hold-drag";
+import { colourClass, colourStyle } from "../lib/colours";
+import { Collapse } from "./Collapse";
 type Mode = "before" | "nest" | "after";
 type Drag = { source: Item; target: Item; mode: Mode };
 export function TaskTree({
@@ -29,6 +32,14 @@ export function TaskTree({
 }) {
   const tree = useRef<HTMLDivElement>(null);
   const positions = useRef(new Map<string, DOMRect>());
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const motionKey = items
+    .map(
+      (item) =>
+        `${item.id}:${item.parentId}:${item.position}:${item.urgent}:${item.dueDate}`,
+    )
+    .join("|");
+  const previousMotion = useRef(motionKey);
   useLayoutEffect(() => {
     const next = new Map<string, DOMRect>();
     tree.current
@@ -39,11 +50,18 @@ export function TaskTree({
     tree.current
       ?.querySelectorAll<HTMLElement>("[data-motion-id]")
       .forEach((row) => {
-        const rect = row.getBoundingClientRect();
+        const box = row.getBoundingClientRect();
+        const rect = new DOMRect(
+          box.left + window.scrollX,
+          box.top + window.scrollY,
+          box.width,
+          box.height,
+        );
         next.set(row.dataset.motionId!, rect);
         const previous = positions.current.get(row.dataset.motionId!);
         if (
           previous &&
+          previousMotion.current !== motionKey &&
           !matchMedia("(prefers-reduced-motion: reduce)").matches
         ) {
           const x = previous.left - rect.left,
@@ -56,8 +74,8 @@ export function TaskTree({
         }
       });
     positions.current = next;
-  }, [items]);
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+    previousMotion.current = motionKey;
+  }, [items, collapsed, motionKey]);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   const update = (value: Drag | null) => {
@@ -68,16 +86,74 @@ export function TaskTree({
     const current = dragRef.current;
     tree.current
       ?.querySelectorAll<HTMLElement>("[data-motion-id]")
-      .forEach((row) =>
+      .forEach((row) => {
+        const box = row.getBoundingClientRect();
         positions.current.set(
           row.dataset.motionId!,
-          row.getBoundingClientRect(),
-        ),
-      );
+          new DOMRect(
+            box.left + window.scrollX,
+            box.top + window.scrollY,
+            box.width,
+            box.height,
+          ),
+        );
+      });
     update(null);
     if (current && current.source.id !== current.target.id)
       void onDrop(current.source, current.target, current.mode);
   };
+  const hold = useHoldDrag<Item>({
+    start: (item) => {
+      tree.current
+        ?.querySelectorAll<HTMLElement>("[data-motion-id]")
+        .forEach((row) =>
+          row.getAnimations().forEach((animation) => animation.cancel()),
+        );
+      update({ source: item, target: item, mode: "before" });
+    },
+    move: (item, x, y) => {
+      const rows = [
+        ...(tree.current?.querySelectorAll<HTMLElement>("[data-task-id]") ||
+          []),
+      ].filter((row) => row.dataset.taskId !== item.id);
+      const nearest = rows
+        .map((row) => ({ row, rect: row.getBoundingClientRect() }))
+        .sort(
+          (a, b) =>
+            Math.max(a.rect.top - y, 0, y - a.rect.bottom) -
+            Math.max(b.rect.top - y, 0, y - b.rect.bottom),
+        )[0];
+      if (!nearest) return;
+      const target = items.find(
+        (task) => task.id === nearest.row.dataset.taskId,
+      );
+      if (!target || target.listId !== item.listId) return;
+      const { rect } = nearest;
+      const edge = Math.min(24, rect.height * 0.3);
+      // Wide insertion zones; hysteresis keeps hand jitter from flipping intent.
+      const old = dragRef.current;
+      let mode: Mode =
+        y < rect.top + edge
+          ? "before"
+          : y > rect.bottom - edge
+            ? "after"
+            : "nest";
+      if (old?.target.id === target.id) {
+        if (old.mode === "before" && y < rect.top + edge + 7) mode = "before";
+        if (old.mode === "after" && y > rect.bottom - edge - 7) mode = "after";
+        if (
+          old.mode === "nest" &&
+          y > rect.top + edge - 7 &&
+          y < rect.bottom - edge + 7
+        )
+          mode = "nest";
+      }
+      if (old?.target.id !== target.id || old.mode !== mode)
+        update({ source: item, target, mode });
+    },
+    finish,
+    cancel: () => update(null),
+  });
   const ordered = [...items].sort(
     (a, b) =>
       (showListBadges
@@ -115,105 +191,56 @@ export function TaskTree({
           onDelete={() => onDelete(item)}
         >
           <div
-            data-task-id={item.id}
-            className={`item-row ${item.completed ? "is-complete" : ""} ${target ? `drop-${drag.mode}` : ""} ${drag?.source.id === item.id ? "dragging" : ""}`}
-            style={{ paddingLeft: Math.min(depth, 4) * 16 }}
-          >
-            <button
-              className="drag-handle"
-              aria-label={`Drag ${item.title}`}
-              aria-pressed={drag?.source.id === item.id}
-              onPointerDown={(event) => {
-                if (event.button !== 0) return;
-                tree.current
-                  ?.querySelectorAll<HTMLElement>("[data-motion-id]")
-                  .forEach((row) =>
-                    row
-                      .getAnimations()
-                      .forEach((animation) => animation.cancel()),
-                  );
-                event.currentTarget.setPointerCapture(event.pointerId);
-                update({ source: item, target: item, mode: "before" });
-              }}
-              onPointerMove={(event) => {
-                if (dragRef.current?.source.id !== item.id) return;
-                const element = document.elementFromPoint(
-                  event.clientX,
-                  event.clientY,
+            {...hold(item)}
+            role="group"
+            tabIndex={0}
+            aria-label={`Move ${item.title}`}
+            aria-roledescription="draggable task"
+            onKeyDown={(event) => {
+              if (event.target !== event.currentTarget) return;
+              if (
+                [
+                  " ",
+                  "Enter",
+                  "ArrowUp",
+                  "ArrowDown",
+                  "ArrowLeft",
+                  "ArrowRight",
+                  "Escape",
+                ].includes(event.key)
+              )
+                event.preventDefault();
+              const current = dragRef.current;
+              if (event.key === "Escape") {
+                update(null);
+                return;
+              }
+              if (event.key === " " || event.key === "Enter") {
+                if (current) finish();
+                else update({ source: item, target: item, mode: "before" });
+              } else if (current) {
+                const index = visible.findIndex(
+                  (task) => task.id === current.target.id,
                 );
-                const gap = element?.closest<HTMLElement>(
-                  "[data-drop-before], [data-drop-after]",
-                );
-                if (gap) {
-                  const target = ordered.find(
-                    (task) =>
-                      task.id ===
-                      (gap.dataset.dropBefore || gap.dataset.dropAfter),
-                  );
+                if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+                  const direction = event.key === "ArrowUp" ? -1 : 1;
+                  const target = visible[index + direction];
                   if (target)
                     update({
-                      source: item,
+                      ...current,
                       target,
-                      mode: gap.dataset.dropBefore ? "before" : "after",
+                      mode: direction === 1 ? "after" : "before",
                     });
-                  return;
-                }
-                const row = element?.closest<HTMLElement>("[data-task-id]");
-                const target = ordered.find(
-                  (task) => task.id === row?.dataset.taskId,
-                );
-                if (!row || !target) return;
-                update({
-                  source: item,
-                  target,
-                  mode: "nest",
-                });
-              }}
-              onPointerUp={finish}
-              onPointerCancel={() => update(null)}
-              onKeyDown={(event) => {
-                if (
-                  [
-                    " ",
-                    "Enter",
-                    "ArrowUp",
-                    "ArrowDown",
-                    "ArrowLeft",
-                    "ArrowRight",
-                    "Escape",
-                  ].includes(event.key)
-                )
-                  event.preventDefault();
-                const current = dragRef.current;
-                if (event.key === "Escape") {
-                  update(null);
-                  return;
-                }
-                if (event.key === " " || event.key === "Enter") {
-                  if (current) finish();
-                  else update({ source: item, target: item, mode: "before" });
-                } else if (current) {
-                  const index = visible.findIndex(
-                    (task) => task.id === current.target.id,
-                  );
-                  if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-                    const direction = event.key === "ArrowUp" ? -1 : 1;
-                    const target = visible[index + direction];
-                    if (target)
-                      update({
-                        ...current,
-                        target,
-                        mode: direction === 1 ? "after" : "before",
-                      });
-                  } else if (event.key === "ArrowRight")
-                    update({ ...current, mode: "nest" });
-                  else if (event.key === "ArrowLeft")
-                    update({ ...current, mode: "before" });
-                }
-              }}
-            >
-              <GripVertical size={17} />
-            </button>
+                } else if (event.key === "ArrowRight")
+                  update({ ...current, mode: "nest" });
+                else if (event.key === "ArrowLeft")
+                  update({ ...current, mode: "before" });
+              }
+            }}
+            data-task-id={item.id}
+            className={`item-row ${item.completed ? "is-complete" : ""} ${target ? `drop-${drag.mode}` : ""} ${drag?.source.id === item.id ? "dragging" : ""}`}
+            style={{ paddingLeft: Math.min(depth, 5) * 24 }}
+          >
             <label className="check-target">
               <input
                 type="checkbox"
@@ -226,12 +253,43 @@ export function TaskTree({
               </span>
             </label>
             <div className="task-copy">
+              <div className="task-title-line">
+                <button
+                  className="item-title"
+                  aria-label={`Edit ${item.title}`}
+                  onClick={() => onEdit(item)}
+                >
+                  <span>{item.title}</span>
+                </button>
+                {showListBadges && (
+                  <button
+                    className={`list-badge ${colourClass(lists.find((list) => list.id === item.listId)?.color)}`}
+                    style={colourStyle(
+                      lists.find((list) => list.id === item.listId)?.color,
+                    )}
+                    aria-label={`Open list ${lists.find((list) => list.id === item.listId)?.title}`}
+                    title={[
+                      lists.find((list) => list.id === item.listId)?.title,
+                      sourceItems.find((parent) => parent.id === item.parentId)
+                        ?.title,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    onClick={() => onListNavigate?.(item.listId)}
+                  >
+                    {item.parentId ? "↳ " : ""}
+                    {lists.find((list) => list.id === item.listId)?.title}
+                    {item.parentId
+                      ? ` · ${sourceItems.find((parent) => parent.id === item.parentId)?.title || "Subtask"}`
+                      : ""}
+                  </button>
+                )}
+              </div>
               <button
-                className="item-title"
-                aria-label={`Edit ${item.title}`}
+                className="task-description"
+                aria-label={`Description for ${item.title}`}
                 onClick={() => onEdit(item)}
               >
-                <span>{item.title}</span>
                 <small className="item-description">
                   {item.description ||
                     (lists.find((list) => list.id === item.listId)?.kind ===
@@ -240,26 +298,6 @@ export function TaskTree({
                       : "")}
                 </small>
               </button>
-              {showListBadges && (
-                <button
-                  className="list-badge"
-                  aria-label={`Open list ${lists.find((list) => list.id === item.listId)?.title}`}
-                  title={[
-                    lists.find((list) => list.id === item.listId)?.title,
-                    sourceItems.find((parent) => parent.id === item.parentId)
-                      ?.title,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  onClick={() => onListNavigate?.(item.listId)}
-                >
-                  {item.parentId ? "↳ " : ""}
-                  {lists.find((list) => list.id === item.listId)?.title}
-                  {item.parentId
-                    ? ` · ${sourceItems.find((parent) => parent.id === item.parentId)?.title || "Subtask"}`
-                    : ""}
-                </button>
-              )}
             </div>
             <button
               className="task-date"
@@ -306,7 +344,11 @@ export function TaskTree({
             )}
           </div>
         </SwipeTask>
-        {!closed && children.map((child) => render(child, depth + 1))}
+        {children.length > 0 && (
+          <Collapse open={!closed}>
+            {children.map((child) => render(child, depth + 1))}
+          </Collapse>
+        )}
         <div
           data-drop-after={item.id}
           className={`task-drop-gap ${target && drag.mode === "after" ? "active" : ""}`}

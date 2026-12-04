@@ -14,7 +14,7 @@ The brand is plain `controlfreak` text at the top left and links to `/`. Push ch
 
 `/` is a standalone daily overview with shortcuts to `/todo`, `/projects`, and `/shopping`. It has its own Home Screen manifest/start URL. Do not put Home/Today in the bottom navigation. The three segment pages share the bottom tab strip; the overview has no bottom strip. The brand provides access back to the overview.
 
-Use small, condensed titles at left with the due-notification box at right. Keep archive, backup and import as visually small footer utilities with generous separation from content and the bottom navigation. Keep adequate touch targets even when their visible text/icons are small.
+Use small, condensed titles at left and the selected list/project controls at right. Put attention counts on the relevant bottom grouping and list/project tabs; do not repeat a bell/notification box beside the heading. Keep archive, backup and import as visually small footer utilities with generous separation from content and the bottom navigation. Keep adequate touch targets even when their visible text/icons are small.
 
 ## Tasks and input
 
@@ -22,7 +22,7 @@ A list-header `+` opens an inline blank task-title row and focuses its visible, 
 
 Clicking an existing task opens its card editor; the title must clearly look like a text input. Show full descriptions there and clip row descriptions to one line. Due dates stand prominently at right with a separate urgency indicator.
 
-Drag handles support pointer, touch and keyboard. Dropping in the gap between tasks updates sibling positions immediately; dropping directly onto a row nests it. Make insertion gaps and the current drop destination clear. Preserve collapse/expand controls and reject cyclic nesting. Persist order through the existing queued batch flow.
+Do not show dotted drag handles. A normal tap opens the task card; a 350ms hold picks up a task or list heading, with a square floating preview. Movement before pickup cancels it so scrolling and swipe-to-delete work normally. Keep keyboard reordering available on focusable task rows/list headings. Dropping in the gap between tasks updates sibling positions immediately; dropping into the central part of a row nests it. Make insertion gaps and the current drop destination clear. Preserve collapse/expand controls and reject cyclic nesting. Persist order through the existing queued batch flow.
 
 ## Readability and persistence
 
@@ -46,6 +46,16 @@ Notes is the rightmost bottom navigation destination. It stores permanent text a
 
 ## Overview and list sections
 
-Active tabs and filters have a square inset outline alongside the selected-tab shine. All tasks/shopping starts with collapsed list sections; individual tabs remember their section/sublist collapse state on the device. List headings expose drag handles (touch/pointer and keyboard arrows) to reorder siblings through the draft queue. All tasks puts urgent/dated tasks first and loose tasks next, above the list sections. This overview is hideable. Source badges truncate long labels and navigate to their list; dependent tasks include their parent in the badge. Lists can turn off Show as a list tab, persisting showAsTab:false in existing JSON, to keep their tasks in the overview without a tab. No SQL migration.
+Active tabs have a square outline at the outside edge of the entire coloured block; filters have a square outline alongside the selected-tab shine. All tasks/shopping starts with collapsed list sections; All views and parent tabs remember sublist collapse state on the device. A selected list shows its contents directly and uses the page heading. List headings support long-press dragging and keyboard arrows to reorder siblings through the draft queue. All tasks puts urgent/dated tasks first and loose tasks next, above the list sections. This overview is hideable. Source badges sit beside the task title in a condensed square block, inherit the source list colour with contrasting text, truncate long labels and navigate to their list; dependent tasks include their parent in the badge. Lists can turn off Show as a list tab, persisting showAsTab:false in existing JSON, to keep their tasks in the overview without a tab. No SQL migration.
 
 Only All tasks/shopping keeps the main quick-entry bar; individual lists use the inline header plus. Pull down at the top to refresh: push drafts first and stop on failure. Refresh in the account menu and Ctrl/Cmd+R use the same flow. Browser-controlled reload cannot await asynchronous saving; keep the draft in session storage and retry its push after reload, retaining exact request identity.
+
+## Bottom navigation and motion
+
+Keep the list/project/Notes-section tabs in a fixed dock immediately above the main To Do / Projects / Shopping / Notes navigation. Sublists form one adjacent horizontal row in the same dock. Use the full assigned colour block and an edge-to-edge active outline. Reserve the measured dock height in document padding, including iPhone safe areas. Keep the main navigation low on the screen, with no arbitrary bottom gap. Allow horizontal tab scrolling without changing the document's horizontal width.
+
+A selected list or project uses its title at top left with colour/add/settings at right, rather than repeating its group header in content. Settings belongs at top right of the selected page, not between colour and plus in All-view section headers. All-view titles open their list pages (including empty untabbed lists); a separate chevron expands/collapses their contents. Source badges also navigate. Notes section tabs use the existing Section string; All notes is an independent UI selection, never a reserved section name.
+
+Use short, subtle 160–240ms transitions for dialogs, menus, reveal/collapse and reorder motion, respecting reduced motion. Animate measured section height so following content moves smoothly. Reorder indicators must be absolutely positioned and must never change row/section dimensions. Use generous before/after zones and a small hysteresis band; use the middle of a task for nesting. Increase subtask indentation to 24px per visible level, capped on narrow screens. Keep descriptions under the task title, separate from its source badge.
+
+The header is a solid opaque near-black surface with no gradient, mask or fading notification panel. Archive/import/backup belong at the bottom of the segment's content area with 80px separation from the last content, clear of the fixed dock. Pull-to-refresh requires an actual downward travel of at least half the current viewport height; shorter pulls do nothing. Push drafts before reading, retaining exact retry identity and stopping on failure. A pull must not activate during drag or editing. Preserve pinch zoom and normal scrolling.

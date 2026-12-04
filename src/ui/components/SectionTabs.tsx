@@ -1,0 +1,10 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+
+export function SectionTabs({ children }: { children: ReactNode }) {
+  const [target, setTarget] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    setTarget(document.getElementById("section-tabs"));
+  }, []);
+  return target ? createPortal(children, target) : null;
+}
