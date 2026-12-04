@@ -1,1 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="title desc"><title id="title">Controlfreak icon</title><desc id="desc">Angular control caret and F.</desc><rect x="64" y="64" width="896" height="896" rx="220" fill="#111318"/><g fill="#E4FE58"><path d="M350 360L512 198L674 360L622 412L512 302L402 412Z"/><path d="M404 402H676V474H476V528H622V600H476V746H404Z"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="title desc">
+  <title id="title">Controlfreak angular control-F icon</title>
+  <desc id="desc">A simple angular icon with a caret and F side by side.</desc>
+  <rect x="64" y="64" width="896" height="896" rx="220" fill="#111318"/>
+  <g fill="#E4FE58">
+    <path d="M250 584L394 440L538 584L484 638L394 548L304 638Z"/>
+    <path d="M566 410H786V486H642V548H750V624H642V772H566Z"/>
+  </g>
+</svg>
