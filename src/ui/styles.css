@@ -1914,3 +1914,56 @@ h1 {
     display: none;
   }
 }
+
+/* Gesture feedback keeps the existing square, monochrome rows. */
+.swipe-task {
+  position: relative;
+  overflow: hidden;
+  transition:
+    opacity 180ms ease,
+    grid-template-rows 180ms ease;
+}
+.swipe-content {
+  position: relative;
+  background: var(--paper, #0b0b0b);
+  touch-action: pan-y pinch-zoom;
+  transition: transform 180ms ease;
+}
+.swipe-content.is-swiping {
+  transition: none;
+}
+.swipe-delete {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 80px;
+  border: 1px solid currentColor;
+  background: #f8f8f6;
+  color: #0b0b0b;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.swipe-task.is-deleting {
+  opacity: 0;
+}
+.swipe-task.is-deleting .swipe-content {
+  transform: translateX(-100%) !important;
+}
+.subtask-draft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.subtask-draft input {
+  min-width: 0;
+  flex: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .swipe-task,
+  .swipe-content {
+    transition: none;
+  }
+}

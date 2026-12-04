@@ -88,7 +88,7 @@ function sessionToken(request: Request) {
     .find((x) => x.startsWith(cookieName + "="))
     ?.slice(cookieName.length + 1);
 }
-function sessionCookie(token: string, maxAge = 86400) {
+function sessionCookie(token: string, maxAge = 7 * 86400) {
   return `${cookieName}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${maxAge}`;
 }
 async function owner(db: D1Database): Promise<Owner> {
@@ -350,7 +350,7 @@ export async function handlePasskeyAuth(
       ),
       env.DB.prepare(
         "INSERT INTO auth_sessions(token_hash,auth_version,expires_at) VALUES (?,?,?)",
-      ).bind(await hashSecret(token), newVersion, Date.now() + 86400000),
+      ).bind(await hashSecret(token), newVersion, Date.now() + 7 * 86400000),
     ]);
     return authJson({ ok: true, recoveryCode }, sessionCookie(token));
   }
@@ -432,7 +432,7 @@ export async function handlePasskeyAuth(
       ),
       env.DB.prepare(
         "INSERT INTO auth_sessions(token_hash,auth_version,expires_at) VALUES (?,?,?)",
-      ).bind(await hashSecret(token), c.auth_version, Date.now() + 86400000),
+      ).bind(await hashSecret(token), c.auth_version, Date.now() + 7 * 86400000),
     ]);
     return authJson({ ok: true }, sessionCookie(token));
   }

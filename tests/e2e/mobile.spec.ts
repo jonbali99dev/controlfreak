@@ -410,6 +410,17 @@ test("drags tasks to reorder and nest, then collapses subtasks", async ({
     "Alpha",
     "Gamma",
   ]);
+  await page
+    .locator(".task-tree")
+    .evaluateAll((trees) =>
+      Promise.all(
+        trees.flatMap((tree) =>
+          tree
+            .getAnimations({ subtree: true })
+            .map((animation) => animation.finished.catch(() => {})),
+        ),
+      ),
+    );
   const start = await page
     .getByRole("button", { name: "Drag Gamma", exact: true })
     .boundingBox();
@@ -541,15 +552,8 @@ test("edits task cards, adds subtasks and fits the date field on narrow phones",
     .getByLabel("Name", { exact: true })
     .fill("Saved while adding child");
   await page.getByRole("button", { name: "Add subtask", exact: true }).click();
-  await page
-    .getByRole("textbox", { name: "New task title", exact: true })
-    .fill("Child card");
-  await page
-    .getByRole("button", { name: "Save new task", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Cancel new task", exact: true })
-    .click();
+  await page.getByLabel("Subtask 1", { exact: true }).fill("Child card");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByRole("button", {
       name: "Collapse Saved while adding child",
@@ -809,6 +813,17 @@ test("dropping into the gap between tasks updates order without nesting", async 
   ]);
   await page.goto("/todo");
   await page.getByRole("button", { name: /^Gap list/ }).click();
+  await page
+    .locator(".task-tree")
+    .evaluateAll((trees) =>
+      Promise.all(
+        trees.flatMap((tree) =>
+          tree
+            .getAnimations({ subtree: true })
+            .map((animation) => animation.finished.catch(() => {})),
+        ),
+      ),
+    );
   const start = await page
     .getByRole("button", { name: "Drag Third gap", exact: true })
     .boundingBox();
@@ -884,14 +899,10 @@ test("overview and secondary project lists expose inline subtask entry", async (
     .getByRole("button", { name: "Edit Overview parent", exact: true })
     .click();
   await page.getByRole("button", { name: "Add subtask", exact: true }).click();
-  const input = page.getByRole("textbox", {
-    name: "New task title",
-    exact: true,
-  });
+  const input = page.getByLabel("Subtask 1", { exact: true });
   await expect(input).toBeFocused();
   await input.fill("Overview child");
-  await input.press("Enter");
-  await input.press("Escape");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Edit Overview child", exact: true }),
   ).toBeVisible();
@@ -921,6 +932,17 @@ test("dropping on the top of a task row nests rather than reordering", async ({
   ]);
   await page.goto("/todo");
   await page.getByRole("button", { name: /^Row nest/ }).click();
+  await page
+    .locator(".task-tree")
+    .evaluateAll((trees) =>
+      Promise.all(
+        trees.flatMap((tree) =>
+          tree
+            .getAnimations({ subtree: true })
+            .map((animation) => animation.finished.catch(() => {})),
+        ),
+      ),
+    );
   const start = await page
     .getByRole("button", { name: "Drag Source row", exact: true })
     .boundingBox();
@@ -1065,4 +1087,72 @@ test("project colour survives metadata edits and styles the matching tab", async
       (project) => project.id === "colour-project",
     )?.color,
   ).toBe("#f472b6");
+});
+
+test("creates subtasks inside editor and swipes tasks to delete", async ({
+  page,
+}) => {
+  await page.goto("/todo");
+  await page.getByRole("button", { name: "New list", exact: true }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Gesture checks");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByPlaceholder("What needs doing?").fill("Parent gesture");
+  await page.getByRole("button", { name: "Add item", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Edit Parent gesture", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Add subtask", exact: true }).click();
+  await page.getByLabel("Subtask 1", { exact: true }).fill("Child gesture");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Edit Child gesture", exact: true }),
+  ).toBeVisible();
+  const swipe = async (title: string, fraction: number, touch = false) => {
+    const row = page.locator("[data-task-id]").filter({
+      has: page.getByRole("button", { name: `Edit ${title}`, exact: true }),
+    });
+    const box = (await row.boundingBox())!;
+    if (touch) {
+      const cdp = await page.context().newCDPSession(page);
+      const y = box.y + box.height / 2;
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: box.x + box.width * 0.85, y, id: 1 }],
+      });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: box.x + box.width * (0.85 - fraction), y, id: 1 }],
+      });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      await cdp.detach();
+      return;
+    }
+    await page.mouse.move(box.x + box.width * 0.85, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(
+      box.x + box.width * (0.85 - fraction),
+      box.y + box.height / 2,
+      { steps: 8 },
+    );
+    await page.mouse.up();
+  };
+  await swipe("Child gesture", 0.3);
+  await expect(
+    page.getByRole("button", { name: "Delete Child gesture", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Delete Child gesture", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Edit Child gesture", exact: true }),
+  ).toHaveCount(0);
+  await swipe("Parent gesture", 0.65, true);
+  await expect(
+    page.getByRole("button", { name: "Edit Parent gesture", exact: true }),
+  ).toHaveCount(0);
 });

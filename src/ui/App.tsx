@@ -551,6 +551,7 @@ export function App() {
         today={today}
         onEdit={(item) => setEditor({ entity: "items", record: item })}
         onComplete={(item) => void completeItem(item)}
+        onDelete={(item) => archiveRecord("items", item)}
         onDrop={async (source, target, mode) => {
           if (source.listId !== target.listId) {
             setError(
@@ -1462,7 +1463,7 @@ export function App() {
           expired={expired}
           error={error}
           onClose={() => setEditor(null)}
-          onSave={async (data, creationId) => {
+          onSave={async (data, creationId, subtasks) => {
             const record = editor.record;
             const id = record?.id || creationId;
             const operation: Operation = record
@@ -1477,7 +1478,21 @@ export function App() {
                   id,
                   data: { ...data, position: state[editor.entity].length },
                 };
-            if (await mutate([operation])) {
+            if (
+              await mutate([
+                operation,
+                ...subtasks.map((child, index): Operation => ({
+                  op: "items.create",
+                  id: child.id,
+                  data: {
+                    title: child.title,
+                    listId: data.listId,
+                    parentId: id,
+                    position: state.items.length + index,
+                  },
+                })),
+              ])
+            ) {
               if (editor.entity === "lists") setSelected(id);
               if (editor.entity === "projects") {
                 setProjectId(id);
@@ -1488,12 +1503,6 @@ export function App() {
             }
             return false;
           }}
-          onAddSubtask={(item) =>
-            addToList(
-              state.lists.find((list) => list.id === item.listId)!,
-              item.id,
-            )
-          }
           onArchive={() =>
             editor.record && void archiveRecord(editor.entity, editor.record)
           }
@@ -1512,7 +1521,6 @@ function EditorForm({
   onSave,
   onArchive,
   onRetry,
-  onAddSubtask,
 }: {
   editor: Editor;
   state: Workspace;
@@ -1522,12 +1530,13 @@ function EditorForm({
   onSave: (
     data: Record<string, unknown>,
     creationId: string,
+    subtasks: { id: string; title: string }[],
   ) => Promise<boolean>;
   onArchive: () => void;
   onRetry: () => void;
-  onAddSubtask: (item: Item) => void;
 }) {
   const [creationId] = useState(newId);
+  const [subtasks, setSubtasks] = useState<{ id: string; title: string }[]>([]);
   const existing = editor.record as unknown as
     Record<string, unknown> | undefined;
   const [draft, setDraft] = useState<Record<string, unknown>>(() => ({
@@ -1605,13 +1614,13 @@ function EditorForm({
       data.url = draft.url;
       data.confirmed = draft.confirmed === true;
     }
-    const addChild = (e.nativeEvent as SubmitEvent).submitter?.hasAttribute(
-      "data-add-subtask",
+    void onSave(
+      data,
+      creationId,
+      subtasks
+        .filter((child) => child.title.trim())
+        .map((child) => ({ ...child, title: child.title.trim() })),
     );
-    void onSave(data, creationId).then((saved) => {
-      if (saved && addChild && editor.record)
-        onAddSubtask({ ...editor.record, ...data } as Item);
-    });
   }
   return (
     <Dialog
@@ -1760,11 +1769,18 @@ function EditorForm({
                   ))}
               </select>
             </label>
-            {editor.record && (
+            {(editor.record || editor.entity === "items") && (
               <div className="subtask-editor">
                 <div className="section-label">
                   <h3>Subtasks</h3>
-                  <Button type="submit" variant="ghost" data-add-subtask>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={subtasks.length >= 24}
+                    onClick={() =>
+                      setSubtasks((old) => [...old, { id: newId(), title: "" }])
+                    }
+                  >
                     <Plus size={16} />
                     Add subtask
                   </Button>
@@ -1779,6 +1795,38 @@ function EditorForm({
                       {item.completed ? "✓" : "○"} {item.title}
                     </p>
                   ))}
+                {subtasks.map((child, index) => (
+                  <div className="subtask-draft" key={child.id}>
+                    <input
+                      autoFocus
+                      aria-label={`Subtask ${index + 1}`}
+                      placeholder="Subtask name"
+                      maxLength={200}
+                      value={child.title}
+                      onChange={(e) =>
+                        setSubtasks((old) =>
+                          old.map((row) =>
+                            row.id === child.id
+                              ? { ...row, title: e.target.value }
+                              : row,
+                          ),
+                        )
+                      }
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      aria-label={`Remove subtask ${index + 1}`}
+                      onClick={() =>
+                        setSubtasks((old) =>
+                          old.filter((row) => row.id !== child.id),
+                        )
+                      }
+                    >
+                      <X size={16} />
+                    </Button>
+                  </div>
+                ))}
                 <p className="helper">
                   Drag handles reorder tasks; drop in a row’s centre to nest.
                 </p>

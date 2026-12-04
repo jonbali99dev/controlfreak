@@ -60,6 +60,16 @@ test("native passkey enrollment, replay denial, logout/login, recovery and shopp
   await expect(
     page.getByRole("heading", { name: "Shopping", exact: true }),
   ).toBeVisible();
+  const session = (await context.cookies(origin)).find(
+    (cookie) => cookie.name === "__Host-controlfreak",
+  );
+  expect(session).toBeDefined();
+  expect(session!.expires - Date.now() / 1000).toBeGreaterThan(7 * 86400 - 60);
+  expect(session!.expires - Date.now() / 1000).toBeLessThanOrEqual(7 * 86400);
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Shopping", exact: true }),
+  ).toBeVisible();
   let releaseLogout!: () => void;
   let logoutStarted!: () => void;
   const pendingLogout = new Promise<void>((resolve) => {
