@@ -1,0 +1,56 @@
+[
+  {
+    "path": "/",
+    "expected": 302,
+    "actual": 302,
+    "ok": true
+  },
+  {
+    "path": "/todo",
+    "expected": 302,
+    "actual": 302,
+    "ok": true
+  },
+  {
+    "path": "/api/v1/workspace",
+    "expected": 401,
+    "actual": 401,
+    "ok": true
+  },
+  {
+    "path": "/api/v1/push",
+    "expected": 401,
+    "actual": 401,
+    "ok": true
+  },
+  {
+    "path": "/sw.js",
+    "expected": 401,
+    "actual": 401,
+    "ok": true
+  },
+  {
+    "path": "/mcp",
+    "expected": 404,
+    "actual": 404,
+    "ok": true
+  },
+  {
+    "path": "/.well-known/oauth-authorization-server",
+    "expected": 404,
+    "actual": 404,
+    "ok": true
+  },
+  {
+    "path": "/auth",
+    "expected": 200,
+    "actual": 200,
+    "ok": true
+  },
+  {
+    "path": "/auth/client.js",
+    "expected": 200,
+    "actual": 200,
+    "ok": true
+  }
+]

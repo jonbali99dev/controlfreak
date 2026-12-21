@@ -49,7 +49,9 @@ Optional browser Web Push sends generic alerts for newly saved Dot morning/eveni
 
 ## Release and recovery
 
-Latest production release: source `a99ee92`, Worker version `4bef8f05-7957-4b60-99b2-bae522aac49e`, deployment `ab13b494-f497-491c-892c-0ddd42e0a126` (4 December 2026). Adds seven-day passkey sessions, subtask entry within the editor, swipe deletion and task motion feedback. [Release evidence](docs/handoffs/2026-12-04-task-interactions.md) records checks and live HTTP verification limits. Existing D1/passkey configuration and the chat Workflow are preserved.
+Current notification/timezone release: source `16342e4`, Worker version `94f4a04c-de88-45ab-b1f8-aa41d34f477b`, deployment `3371e945-9b03-43aa-8334-4659dcb8c164` (21 December 2026). Adds opt-in generic Web Push alerts from saved Dot briefs/daily overdue tasks and aligns default dates to Asia/Shanghai. [Release evidence](docs/handoffs/2026-12-21-push-and-timezone.md) includes tests, cost limits, live checks and delivery verification limits.
+
+Earlier production release: source `a99ee92`, Worker version `4bef8f05-7957-4b60-99b2-bae522aac49e`, deployment `ab13b494-f497-491c-892c-0ddd42e0a126` (4 December 2026). Adds seven-day passkey sessions, subtask entry within the editor, swipe deletion and task motion feedback. [Release evidence](docs/handoffs/2026-12-04-task-interactions.md) records checks and live HTTP verification limits. Existing D1/passkey configuration and the chat Workflow are preserved.
 
 The preceding production Worker without standalone MCP is version `b7fe2333-ca9b-482a-a3f2-e0e72739be19`, deployment `2b95a1e3-a7f7-4e14-8f13-54359f448ee8`. The production package omits MCP and OAuth KV bindings. The Cloudflare Workflow uses the same Worker entry point and main D1. Avoid rolling back to a version with standalone MCP enabled.
 
