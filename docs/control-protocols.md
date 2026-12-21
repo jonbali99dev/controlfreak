@@ -16,7 +16,7 @@ Read only the records needed to answer or prepare a mutation. If destination is 
 
 Reuse IDs and revisions within the current operation. Refresh for a new request or when concurrent activity could matter. There is no supported `since`, delta token, ETag, title search, section filter, multi-ID read or subscription command. workspaceRevision identifies a snapshot; it is not a delta cursor. A scoped response currently loads the workspace server-side, so smaller responses reduce transport/context, not necessarily D1 rows read. Avoid background polling and full-workspace sweeps for simple edits.
 
-`{action:"sweep", on:"YYYY-MM-DD", offset?:0}` returns counts and up to 15 open visible tasks/shopping items. Supply the user's current local date (Sydney if current session context says Sydney). Sweep does not include notes or completed items and is not a complete backup.
+`{action:"sweep", on:"YYYY-MM-DD", offset?:0}` returns counts and up to 15 open visible tasks/shopping items. Supply the user's current local date (currently Asia/Shanghai, UTC+8). Sweep does not include notes or completed items and is not a complete backup.
 
 ## Action matrix
 
@@ -83,6 +83,6 @@ At initial verification, GitHub main `799548f` still lacked the deployed notes s
 
 Home can display two ordinary Notes records: `cf-brief-morning` and `cf-brief-evening`. Their required title format is `Morning brief · <actual ISO 8601 timestamp with explicit timezone>` or `Evening brief · <timestamp>`. Use plain text in body and section `Daily briefs`. The client chooses the newest valid non-archived note by the title timestamp, ignores invalid/future content, and labels content older than 18 hours as Previous. No new field, operation or database table is involved.
 
-Read the exact note before publishing; create only if absent, otherwise use notes.update with its revision. Restore archived brief records before updating, incrementing the expected revision for the update. If a reserved ID has unrelated title/section content, stop for review. Preserve other note fields, and never edit tasks to produce a report. Sweep is paginated and includes all open visible items, not a completion history; do not infer completed work from an absent item. Always supply explicit user-local `on`, because the legacy Worker fallback date remains Sydney while the app and current publisher prompt use Asia/Shanghai.
+Read the exact note before publishing; create only if absent, otherwise use notes.update with its revision. Restore archived brief records before updating, incrementing the expected revision for the update. If a reserved ID has unrelated title/section content, stop for review. Preserve other note fields, and never edit tasks to produce a report. Sweep is paginated and includes all open visible items, not a completion history; do not infer completed work from an absent item. Always supply explicit user-local `on`, to make the requested day explicit. App and Worker defaults now both use Asia/Shanghai.
 
 The [Dot setup prompt](dot-daily-brief-prompt.md) describes scheduling, transport and exact retries. The owner requested a prompt to paste into their chosen Dot; no schedule was created by adding this UI. App drafts must be pushed before a publisher can see them, and a saved brief appears on the next ordinary app load/refresh rather than through polling.

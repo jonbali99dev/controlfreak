@@ -2315,3 +2315,37 @@ test("home and task labels use the same day and roll over at Shanghai midnight",
     "Today",
   );
 });
+
+test("notification settings are opt-in and private before server provisioning", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const state = window as unknown as { notificationRequests: number };
+    state.notificationRequests = 0;
+    Notification.requestPermission = async () => {
+      state.notificationRequests++;
+      return "denied";
+    };
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "User menu" }).click();
+  await page.getByRole("button", { name: "Controls", exact: true }).click();
+  const settings = page.getByRole("region", { name: "Notifications" });
+  await expect(settings).toContainText("Lock-screen text stays generic");
+  await expect(
+    settings.getByRole("button", { name: "Enable notifications", exact: true }),
+  ).toBeDisabled();
+  await expect(settings).toContainText("Push is awaiting server setup");
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { notificationRequests: number })
+          .notificationRequests,
+    ),
+  ).toBe(0);
+  const response = await page.request.post("/api/v1/push/subscribe", {
+    headers: { Origin: "https://other.example" },
+    data: {},
+  });
+  expect(response.status()).toBe(403);
+});

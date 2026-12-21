@@ -1,3 +1,4 @@
+import { PushControls } from "./components/PushControls";
 import { appToday } from "./lib/day";
 import { HomeOverview } from "./components/HomeOverview";
 import { SectionTabs } from "./components/SectionTabs";
@@ -1579,6 +1580,7 @@ export function App() {
       )}
       {controls && (
         <Dialog title="Controls" onClose={() => setControls(false)}>
+          <PushControls />
           <div className="editor-form">
             <label>
               Text size

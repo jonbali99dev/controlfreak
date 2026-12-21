@@ -1,3 +1,4 @@
+import { deliverNotifications, handlePush } from "./push";
 export { ControlfreakControl } from "./control-workflow";
 import { ActionError, type ActionBatch } from "../domain/contracts";
 import { createPreview, applyPreview, undoImport } from "./imports";
@@ -22,6 +23,13 @@ const headers = {
 const json = (data: unknown, status = 200) =>
   Response.json(data, { status, headers });
 export default {
+  async scheduled(
+    _event: ScheduledController,
+    env: Env,
+    ctx: ExecutionContext,
+  ) {
+    ctx.waitUntil(deliverNotifications(env));
+  },
   async fetch(
     request: Request,
     env: Env,
@@ -60,6 +68,15 @@ export default {
         }
       }
       const actor = await browserActor(request, env);
+      if (
+        [
+          "/api/v1/push",
+          "/api/v1/push/subscribe",
+          "/api/v1/push/unsubscribe",
+          "/api/v1/push/test",
+        ].includes(url.pathname)
+      )
+        return await handlePush(request, env, actor.id);
       if (url.pathname === "/api/v1/workspace" && request.method === "GET")
         return json(await readWorkspace(env.DB));
       if (url.pathname === "/api/v1/batches" && request.method === "POST") {

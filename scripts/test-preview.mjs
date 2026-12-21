@@ -109,6 +109,7 @@ for (const migration of [
   "0003_passkeys.sql",
   "0004_mcp_connections.sql",
   "0005_notes.sql",
+  "0006_push.sql",
 ]) {
   await passkeyDb.exec(
     (await readFile("migrations/" + migration, "utf8"))
@@ -139,6 +140,7 @@ for (const migration of [
   "0001_lists.sql",
   "0002_imports.sql",
   "0005_notes.sql",
+  "0006_push.sql",
 ]) {
   await db.exec(
     (await readFile("migrations/" + migration, "utf8"))

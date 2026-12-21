@@ -56,7 +56,9 @@ async function walk(relative = "") {
 await walk();
 const enableMcp = process.env.CONTROLFREAK_MCP_ENABLED === "1";
 if (production && enableMcp)
-  throw Error("The standalone MCP endpoint is retired in production. Use controlfreak-control.");
+  throw Error(
+    "The standalone MCP endpoint is retired in production. Use controlfreak-control.",
+  );
 const oauthKvId = process.env.CONTROLFREAK_OAUTH_KV_ID;
 const callback = process.env.CONTROLFREAK_MCP_REDIRECT_URI;
 if (enableMcp && (!oauthKvId || !callback)) {
@@ -64,6 +66,8 @@ if (enableMcp && (!oauthKvId || !callback)) {
 }
 const metadata = {
   main_module: "index.js",
+  // Never remove live credentials when replacing code or static assets.
+  keep_bindings: ["secret_text"],
   compatibility_date: config.compatibilityDate,
   compatibility_flags: config.compatibilityFlags ?? [],
   assets: {

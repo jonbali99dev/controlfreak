@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { appToday } from "../domain/day";
 import { ActionError, type ActionBatch } from "../domain/contracts";
-import { groupDueDate, sydneyToday, visibleItems } from "../domain/selectors";
+import { groupDueDate, visibleItems } from "../domain/selectors";
 import {
   readWorkspacePage,
   workspaceApplySchema,
@@ -36,7 +37,7 @@ export async function runControlCommand(db: D1Database, input: unknown) {
       return { ok: true as const, ...(await readWorkspacePage(db, command)) };
     }
     const state = await readWorkspace(db);
-    const on = command.on ?? sydneyToday();
+    const on = command.on ?? appToday();
     const lists = new Map(state.lists.map((list) => [list.id, list]));
     const counts = {
       Overdue: 0,

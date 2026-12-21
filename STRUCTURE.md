@@ -29,7 +29,7 @@ The `controlfreak-control` Workflow runs the `ControlfreakControl` entry point o
 
 Use the [ControlFreak skill](.agents/skills/controlfreak/SKILL.md) with the Cloudflare connector. It calls the [Workflows REST API](https://developers.cloudflare.com/workflows/build/trigger-workflows/) and reads the result. The entry point accepts three version 1 commands:
 
-- `sweep` returns the current workspace revision, Sydney-date counts and up to 15 open items with dates, list names and record revisions. It excludes completed or hidden items and prioritizes overdue and due-today work. A sweep reads saved state at invocation.
+- `sweep` returns the current workspace revision, Asia/Shanghai-date counts and up to 15 open items with dates, list names and record revisions. It excludes completed or hidden items and prioritizes overdue and due-today work. A sweep reads saved state at invocation.
 - `read` returns paged note, project, list, item or chat records with ID and supported parent filters. See the [pull/update protocols](docs/control-protocols.md) for the verified deployed notes contract and source drift warning.
 - `apply` creates, updates, archives and restores notes, tasks, lists, projects and chat links through the shared operation schema. There is no ControlFreak review step. A successful output includes the saved receipt. Reading again after the receipt sees the committed state.
 
@@ -42,6 +42,10 @@ When deploying the Workflow for the first time, use Cloudflare `PUT /accounts/<a
 The initial cutover copied preview at workspace revision 20, including one existing project, four lists, seven items and 19 batch receipts. Production has clean owner authentication and OAuth state. The first handbook port added `ovh` Overhead, `qzs` Quiz Studio and `su` Slurps Up Events in one guarded batch, producing workspace revision 21. The cards include verified repository and handoff links, and a deployment when available.
 
 Use `docs/handoffs/project-port-pilot.md` and the [Cloud Handbook project registry](https://github.com/jonbali99dev/cloud-handbook/blob/main/PROJECTS.json) for later batches. Check the code and existing card first, including archived records. Review Haru and Finance separately before choosing their app codes. Add tasks or chat links when their current contents and destinations have been verified. Source repositories and the handbook remain the canonical project references.
+
+## Notifications
+
+Optional browser Web Push sends generic alerts for newly saved Dot morning/evening briefs and visible overdue tasks. It does not schedule Dot or read chat notifications. See [setup, limits and delivery behavior](docs/push-notifications.md). MCP source and preview integration remain available for a future client; the current production standalone endpoint stays disabled.
 
 ## Release and recovery
 

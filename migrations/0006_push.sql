@@ -1,0 +1,1 @@
+CREATE TABLE push_subscriptions (id TEXT PRIMARY KEY, actor_id TEXT NOT NULL, endpoint TEXT NOT NULL UNIQUE, subscription TEXT NOT NULL CHECK(json_valid(subscription)), overdue_day TEXT NOT NULL, brief_stamp TEXT NOT NULL, created_at TEXT NOT NULL);

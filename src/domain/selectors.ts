@@ -1,3 +1,4 @@
+import { appToday } from "./day";
 import type { Workspace } from "./contracts";
 export const emptyWorkspace = (): Workspace => ({
   revision: 0,
@@ -7,14 +8,6 @@ export const emptyWorkspace = (): Workspace => ({
   chats: [],
   notes: [],
 });
-const sydneyFormatter = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Australia/Sydney",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-export const sydneyToday = (instant = new Date().toISOString()) =>
-  sydneyFormatter.format(new Date(instant));
 export function groupDueDate(dueDate: string | null, today: string) {
   return !dueDate
     ? "Unscheduled"
@@ -27,7 +20,7 @@ export function groupDueDate(dueDate: string | null, today: string) {
 export const groupsDates = (
   dueDate: string | null,
   instant = new Date().toISOString(),
-) => groupDueDate(dueDate, sydneyToday(instant));
+) => groupDueDate(dueDate, appToday(new Date(instant)));
 export function dueCounts(state: Workspace, today: string) {
   const byList = new Map<string, number>();
   const lists = new Map(state.lists.map((list) => [list.id, list]));

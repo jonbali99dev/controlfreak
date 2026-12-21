@@ -13,11 +13,11 @@ const actor: Actor = {
 const run = (state: Workspace, operations: ActionBatch["operations"]) =>
   applyOperations(state, actor, { version: 1, operations });
 describe("list domain", () => {
-  it("groupsDatesAtSydneyMidnight", () => {
-    expect(groupsDates("2026-12-02", "2026-12-02T13:00:00Z")).toBe("Overdue");
-    expect(groupsDates("2026-12-03", "2026-12-02T13:00:00Z")).toBe("Today");
-    expect(groupsDates("2026-12-04", "2026-12-02T13:00:00Z")).toBe("Upcoming");
-    expect(groupsDates(null, "2026-12-02T13:00:00Z")).toBe("Unscheduled");
+  it("groupsDatesAtOwnerMidnight", () => {
+    expect(groupsDates("2026-12-02", "2026-12-02T16:00:00Z")).toBe("Overdue");
+    expect(groupsDates("2026-12-03", "2026-12-02T16:00:00Z")).toBe("Today");
+    expect(groupsDates("2026-12-04", "2026-12-02T16:00:00Z")).toBe("Upcoming");
+    expect(groupsDates(null, "2026-12-02T16:00:00Z")).toBe("Unscheduled");
   });
   it("restoresArchivedParentWithoutDuplicatingItems", () => {
     let state = run(emptyWorkspace(), [

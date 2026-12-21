@@ -12,6 +12,10 @@ export default ts.config(
       "public/auth/webauthn.js",
     ],
   },
+  {
+    files: ["public/sw.js"],
+    languageOptions: { globals: { self: "readonly" } },
+  },
   js.configs.recommended,
   ...ts.configs.recommended,
   {
