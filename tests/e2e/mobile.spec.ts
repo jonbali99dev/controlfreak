@@ -2343,6 +2343,11 @@ test("notification settings are opt-in and private before server provisioning", 
           .notificationRequests,
     ),
   ).toBe(0);
+  const worker = await page.request.get("/sw.js");
+  expect(worker.status()).toBe(200);
+  expect(worker.headers()["content-type"]).toContain("javascript");
+  expect(worker.headers()["cache-control"]).toBe("no-store");
+  expect(await worker.text()).toContain('self.addEventListener("push"');
   const response = await page.request.post("/api/v1/push/subscribe", {
     headers: { Origin: "https://other.example" },
     data: {},
