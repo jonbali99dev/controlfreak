@@ -98,20 +98,33 @@ async function sendPayload(
   message: { title: string; body: string; tag: string; url: string },
   fetcher = fetch,
 ) {
-  const payload = await buildPushPayload(
-    {
-      data: JSON.stringify(message),
-      options: { ttl: 3600 },
-    },
-    JSON.parse(device.subscription),
-    {
-      subject: env.VAPID_SUBJECT!,
-      publicKey: env.VAPID_PUBLIC_KEY!,
-      privateKey: env.VAPID_PRIVATE_KEY!,
-    },
-  );
+  let payload: Awaited<ReturnType<typeof buildPushPayload>>;
+  try {
+    payload = await buildPushPayload(
+      {
+        data: JSON.stringify(message),
+        options: { ttl: 3600 },
+      },
+      JSON.parse(device.subscription),
+      {
+        subject: env.VAPID_SUBJECT!,
+        publicKey: env.VAPID_PUBLIC_KEY!,
+        privateKey: env.VAPID_PRIVATE_KEY!,
+      },
+    );
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: "push_build_failed",
+        name: error instanceof Error ? error.name : "Error",
+        message: error instanceof Error ? error.message.slice(0, 120) : "unknown",
+      }),
+    );
+    throw error;
+  }
   const response = await fetcher(device.endpoint, {
     ...payload,
+    method: "POST",
     redirect: "error",
     signal: AbortSignal.timeout(10_000),
   });
@@ -120,7 +133,16 @@ async function sendPayload(
       .bind(device.id)
       .run();
   }
-  if (!response.ok) throw new Error("PUSH_DELIVERY_FAILED");
+  if (!response.ok) {
+    console.error(
+      JSON.stringify({
+        event: "push_http_failed",
+        status: response.status,
+        host: new URL(device.endpoint).hostname,
+      }),
+    );
+    throw new Error("PUSH_DELIVERY_FAILED");
+  }
 }
 async function send(
   env: PushEnv,
