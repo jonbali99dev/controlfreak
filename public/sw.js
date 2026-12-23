@@ -7,8 +7,12 @@ self.addEventListener("push", (event) => {
     return;
   }
   if (!message || typeof message.body !== "string") return;
+  const title =
+    typeof message.title === "string" && message.title.trim()
+      ? message.title.trim().slice(0, 80)
+      : "controlfreak";
   event.waitUntil(
-    self.registration.showNotification("controlfreak", {
+    self.registration.showNotification(title, {
       body: message.body.slice(0, 180),
       icon: "/icons/app-192.png",
       badge: "/icons/app-192.png",

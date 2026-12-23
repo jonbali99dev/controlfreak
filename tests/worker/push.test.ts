@@ -4,10 +4,17 @@ import { readFile } from "node:fs/promises";
 import {
   allowedPushEndpoint,
   deliverNotifications,
+  deliverScheduledBrief,
   handlePush,
   notificationEvents,
   type PushEnv,
 } from "../../src/worker/push";
+import {
+  briefPeriodForCron,
+  buildScheduledBrief,
+  EVENING_BRIEF_CRON,
+  MORNING_BRIEF_CRON,
+} from "../../src/worker/brief";
 import { emptyWorkspace, groupsDates } from "../../src/domain/selectors";
 import { appToday } from "../../src/domain/day";
 import { applyBatch } from "../../src/worker/service";
@@ -28,9 +35,12 @@ beforeAll(async () => {
   await db.exec(
     (
       await Promise.all(
-        ["0001_lists", "0005_notes", "0006_push"].map((name) =>
-          readFile(`migrations/${name}.sql`, "utf8"),
-        ),
+        [
+          "0001_lists",
+          "0005_notes",
+          "0006_push",
+          "0007_scheduled_briefs",
+        ].map((name) => readFile(`migrations/${name}.sql`, "utf8")),
       )
     )
       .join(" ")
@@ -156,7 +166,9 @@ it("sends saved fresh briefs and visible overdue tasks once using encrypted Web 
     },
     "push-seed",
   );
-  await env.DB.prepare("INSERT INTO push_subscriptions VALUES(?,?,?,?,?,?,?)")
+  await env.DB.prepare(
+    "INSERT INTO push_subscriptions(id,actor_id,endpoint,subscription,overdue_day,brief_stamp,created_at) VALUES(?,?,?,?,?,?,?)",
+  )
     .bind(
       "device",
       actor.id,
@@ -284,4 +296,241 @@ it("does not schedule early or stale/future briefs", () => {
   expect(
     notificationEvents(state, { overdue_day: "", brief_stamp: "" }, now).brief,
   ).toBe(false);
+});
+it("maps Bali morning/evening cron schedules and builds deterministic lock-screen summaries", () => {
+  expect(briefPeriodForCron(MORNING_BRIEF_CRON)).toBe("morning");
+  expect(briefPeriodForCron(EVENING_BRIEF_CRON)).toBe("evening");
+  expect(briefPeriodForCron("*/30 * * * *")).toBeNull();
+
+  // 22:00 UTC on Dec 23 = 06:00 Bali (UTC+8) on Dec 24.
+  const baliMorning = Date.parse("2026-12-23T22:00:00Z");
+  // 11:00 UTC on Dec 24 = 19:00 Bali (UTC+8) on Dec 24.
+  const baliEvening = Date.parse("2026-12-24T11:00:00Z");
+
+  const empty = emptyWorkspace();
+  const clearMorning = buildScheduledBrief(empty, "morning", baliMorning);
+  expect(clearMorning.day).toBe("2026-12-24");
+  expect(clearMorning.title).toBe("controlfreak · Morning brief");
+  expect(clearMorning.tag).toBe("controlfreak-morning-brief");
+  expect(clearMorning.body).toBe(
+    "Day ahead: all clear — no open tasks or active notes.",
+  );
+
+  const clearEvening = buildScheduledBrief(empty, "evening", baliEvening);
+  expect(clearEvening.day).toBe("2026-12-24");
+  expect(clearEvening.title).toBe("controlfreak · Evening brief");
+  expect(clearEvening.tag).toBe("controlfreak-evening-brief");
+  expect(clearEvening.body).toBe(
+    "Wrap-up: all clear — no open tasks or active notes remaining.",
+  );
+
+  const populated = emptyWorkspace();
+  populated.lists.push(
+    {
+      id: "todo-list",
+      title: "Focus",
+      kind: "todo",
+      parentId: null,
+      projectId: null,
+      position: 0,
+      revision: 1,
+      archivedAt: null,
+    },
+    {
+      id: "shop-list",
+      title: "Groceries",
+      kind: "shopping",
+      parentId: null,
+      projectId: null,
+      position: 1,
+      revision: 1,
+      archivedAt: null,
+    },
+  );
+  populated.items.push(
+    {
+      id: "overdue-item",
+      listId: "todo-list",
+      parentId: null,
+      title: "Secret overdue task",
+      description: "",
+      dueDate: "2026-12-23",
+      urgent: true,
+      quantity: "",
+      completed: false,
+      position: 0,
+      revision: 1,
+      archivedAt: null,
+    },
+    {
+      id: "today-item",
+      listId: "todo-list",
+      parentId: null,
+      title: "Secret today task",
+      description: "",
+      dueDate: "2026-12-24",
+      urgent: false,
+      quantity: "",
+      completed: false,
+      position: 1,
+      revision: 1,
+      archivedAt: null,
+    },
+    {
+      id: "active-item",
+      listId: "todo-list",
+      parentId: null,
+      title: "Backlog task",
+      description: "",
+      dueDate: null,
+      urgent: false,
+      quantity: "",
+      completed: false,
+      position: 2,
+      revision: 1,
+      archivedAt: null,
+    },
+    {
+      id: "done-item",
+      listId: "todo-list",
+      parentId: null,
+      title: "Completed task",
+      description: "",
+      dueDate: "2026-12-24",
+      urgent: true,
+      quantity: "",
+      completed: true,
+      position: 3,
+      revision: 1,
+      archivedAt: null,
+    },
+    {
+      id: "shopping-item",
+      listId: "shop-list",
+      parentId: null,
+      title: "Milk",
+      description: "",
+      dueDate: "2026-12-23",
+      urgent: true,
+      quantity: "1",
+      completed: false,
+      position: 0,
+      revision: 1,
+      archivedAt: null,
+    },
+  );
+  populated.notes.push(
+    {
+      id: "pinned-note",
+      title: "Secret pinned note",
+      body: "Private details",
+      section: "Pinned",
+      checklist: [
+        { id: "c1", text: "Open check", checked: false },
+        { id: "c2", text: "Done check", checked: true },
+      ],
+      position: 0,
+      revision: 1,
+      archivedAt: null,
+    },
+    {
+      id: "cf-brief-morning",
+      title: "Morning brief · 2026-12-24T06:00:00+08:00",
+      body: "Ignored system brief note",
+      section: "Daily briefs",
+      checklist: [],
+      position: 1,
+      revision: 1,
+      archivedAt: null,
+    },
+  );
+
+  const morning = buildScheduledBrief(populated, "morning", baliMorning);
+  expect(morning.counts).toEqual({
+    day: "2026-12-24",
+    overdue: 1,
+    dueToday: 1,
+    urgent: 1,
+    activeTasks: 3,
+    pinnedNotes: 1,
+    activeNotes: 1,
+    openChecklistItems: 1,
+  });
+  expect(morning.body).toBe(
+    "Day ahead: 1 overdue, 1 due today, 1 urgent (3 active tasks, 1 pinned note, 1 checklist item).",
+  );
+  expect(morning.body).not.toContain("Secret");
+  expect(morning.body.length).toBeLessThanOrEqual(180);
+
+  const evening = buildScheduledBrief(populated, "evening", baliEvening);
+  expect(evening.body).toBe(
+    "Wrap-up: 1 overdue, 1 due today, 1 urgent remaining (3 active tasks, 1 pinned note, 1 checklist item).",
+  );
+  expect(evening.body).not.toContain("Secret");
+  expect(evening.body.length).toBeLessThanOrEqual(180);
+});
+it("delivers scheduled morning/evening briefs once per device per day with atomic claims and opt-in guards", async () => {
+  await env.DB.prepare("DELETE FROM push_subscriptions").run();
+  const baliMorning = Date.parse("2026-12-23T22:00:00Z");
+  const baliEvening = Date.parse("2026-12-24T11:00:00Z");
+  const nextMorning = Date.parse("2026-12-24T22:00:00Z");
+
+  // Respects opt-in: zero subscribed devices sends nothing.
+  const noDevicePush = vi.fn<typeof fetch>();
+  await deliverScheduledBrief(env, "morning", baliMorning, noDevicePush);
+  expect(noDevicePush).not.toHaveBeenCalled();
+
+  // Respects server configuration: missing VAPID keys sends nothing.
+  await env.DB.prepare(
+    "INSERT INTO push_subscriptions(id,actor_id,endpoint,subscription,overdue_day,brief_stamp,created_at) VALUES(?,?,?,?,?,?,?)",
+  )
+    .bind(
+      "sched-device",
+      actor.id,
+      subscription.endpoint,
+      JSON.stringify(subscription),
+      "2026-12-23",
+      "",
+      "2026-12-23",
+    )
+    .run();
+  const unconfiguredPush = vi.fn<typeof fetch>();
+  await deliverScheduledBrief(
+    { DB: env.DB },
+    "morning",
+    baliMorning,
+    unconfiguredPush,
+  );
+  expect(unconfiguredPush).not.toHaveBeenCalled();
+
+  // Concurrent morning cron runs send exactly once.
+  const fakePush = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new Response(null, { status: 201 }));
+  await Promise.all([
+    deliverScheduledBrief(env, "morning", baliMorning, fakePush),
+    deliverScheduledBrief(env, "morning", baliMorning, fakePush),
+  ]);
+  expect(fakePush).toHaveBeenCalledTimes(1);
+
+  // Re-running morning on the same Bali day is idempotent.
+  await deliverScheduledBrief(env, "morning", baliMorning + 60_000, fakePush);
+  expect(fakePush).toHaveBeenCalledTimes(1);
+
+  // Evening brief on the same Bali day delivers independently and atomically.
+  await Promise.all([
+    deliverScheduledBrief(env, "evening", baliEvening, fakePush),
+    deliverScheduledBrief(env, "evening", baliEvening, fakePush),
+  ]);
+  expect(fakePush).toHaveBeenCalledTimes(2);
+
+  // Next Bali day's morning brief delivers again; 410 removes expired device.
+  const gone = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new Response(null, { status: 410 }));
+  await deliverScheduledBrief(env, "morning", nextMorning, gone);
+  expect(gone).toHaveBeenCalledTimes(1);
+  expect(
+    (await env.DB.prepare("SELECT * FROM push_subscriptions").all()).results,
+  ).toHaveLength(0);
 });

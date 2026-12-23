@@ -4,6 +4,7 @@ import { ActionError, type Workspace } from "../domain/contracts";
 import { appToday, APP_TIME_ZONE } from "../domain/day";
 import { visibleItems } from "../domain/selectors";
 import { latestDailyBrief } from "../ui/lib/daily-brief";
+import { buildScheduledBrief, type BriefPeriod } from "./brief";
 import { readWorkspace } from "./service";
 import { readMutation } from "./request";
 
@@ -44,6 +45,8 @@ type Device = {
   subscription: string;
   overdue_day: string;
   brief_stamp: string;
+  morning_brief_day?: string;
+  evening_brief_day?: string;
 };
 export const briefStamp = (state: Workspace, now: number) => {
   const brief = latestDailyBrief(state.notes, now);
@@ -89,25 +92,15 @@ export function notificationEvents(
 function configured(env: PushEnv) {
   return !!(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT);
 }
-async function send(
+async function sendPayload(
   env: PushEnv,
   device: Device,
-  kind: "brief" | "overdue" | "test",
+  message: { title: string; body: string; tag: string; url: string },
   fetcher = fetch,
 ) {
   const payload = await buildPushPayload(
     {
-      data: JSON.stringify({
-        title: "controlfreak",
-        body:
-          kind === "brief"
-            ? "Your saved Dot brief is ready."
-            : kind === "overdue"
-              ? "You have overdue tasks. Open controlfreak to review."
-              : "Notifications are working on this device.",
-        tag: `controlfreak-${kind}`,
-        url: "/",
-      }),
+      data: JSON.stringify(message),
       options: { ttl: 3600 },
     },
     JSON.parse(device.subscription),
@@ -128,6 +121,29 @@ async function send(
       .run();
   }
   if (!response.ok) throw new Error("PUSH_DELIVERY_FAILED");
+}
+async function send(
+  env: PushEnv,
+  device: Device,
+  kind: "brief" | "overdue" | "test",
+  fetcher = fetch,
+) {
+  await sendPayload(
+    env,
+    device,
+    {
+      title: "controlfreak",
+      body:
+        kind === "brief"
+          ? "Your saved Dot brief is ready."
+          : kind === "overdue"
+            ? "You have overdue tasks. Open controlfreak to review."
+            : "Notifications are working on this device.",
+      tag: `controlfreak-${kind}`,
+      url: "/",
+    },
+    fetcher,
+  );
 }
 export async function handlePush(
   request: Request,
@@ -239,6 +255,53 @@ export async function deliverNotifications(
       } catch {
         console.warn(JSON.stringify({ event: "push_delivery_failed", kind }));
       }
+    }
+  }
+}
+export async function deliverScheduledBrief(
+  env: PushEnv,
+  period: BriefPeriod,
+  now = Date.now(),
+  fetcher = fetch,
+) {
+  if (!configured(env)) return;
+  const devices = await env.DB.prepare(
+    "SELECT * FROM push_subscriptions LIMIT 5",
+  ).all<Device>();
+  if (!devices.results.length) return;
+  const state = await readWorkspace(env.DB);
+  const brief = buildScheduledBrief(state, period, now);
+  const column =
+    period === "morning" ? "morning_brief_day" : "evening_brief_day";
+  for (const device of devices.results) {
+    const before = device[column] ?? "";
+    if (before === brief.day) continue;
+    // Atomic claim before delivery avoids duplicate notifications from overlapping cron runs.
+    const claim = await env.DB.prepare(
+      `UPDATE push_subscriptions SET ${column}=? WHERE id=? AND ${column}=?`,
+    )
+      .bind(brief.day, device.id, before)
+      .run();
+    if (!claim.meta.changes) continue;
+    try {
+      await sendPayload(
+        env,
+        device,
+        {
+          title: brief.title,
+          body: brief.body,
+          tag: brief.tag,
+          url: "/",
+        },
+        fetcher,
+      );
+    } catch {
+      console.warn(
+        JSON.stringify({
+          event: "push_delivery_failed",
+          kind: `${period}_brief`,
+        }),
+      );
     }
   }
 }

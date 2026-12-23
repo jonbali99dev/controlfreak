@@ -36,7 +36,11 @@ export default defineConfig({
       MCP_REDIRECT_URI: bindings.secret(),
       ...(oauthKvId ? { OAUTH_KV: bindings.kv({ id: oauthKvId }) } : {}),
     },
-    triggers: [{ type: "scheduled", schedule: "*/30 * * * *" }],
+    triggers: [
+      { type: "scheduled", schedule: "*/30 * * * *" },
+      { type: "scheduled", schedule: "0 22 * * *" },
+      { type: "scheduled", schedule: "0 11 * * *" },
+    ],
     workersDev: false,
     previewUrls: false,
     observability: { enabled: true, traces: { enabled: true } },
