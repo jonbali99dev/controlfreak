@@ -1,4 +1,9 @@
-import { deliverNotifications, handlePush } from "./push";
+import { briefPeriodForCron } from "./brief";
+import {
+  deliverNotifications,
+  deliverScheduledBrief,
+  handlePush,
+} from "./push";
 export { ControlfreakControl } from "./control-workflow";
 import { ActionError, type ActionBatch } from "../domain/contracts";
 import { createPreview, applyPreview, undoImport } from "./imports";
@@ -24,11 +29,17 @@ const json = (data: unknown, status = 200) =>
   Response.json(data, { status, headers });
 export default {
   async scheduled(
-    _event: ScheduledController,
+    event: ScheduledController,
     env: Env,
     ctx: ExecutionContext,
   ) {
-    ctx.waitUntil(deliverNotifications(env));
+    const now = event.scheduledTime || Date.now();
+    const period = briefPeriodForCron(event.cron);
+    if (period) {
+      ctx.waitUntil(deliverScheduledBrief(env, period, now));
+      return;
+    }
+    ctx.waitUntil(deliverNotifications(env, now));
   },
   async fetch(
     request: Request,

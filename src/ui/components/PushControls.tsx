@@ -118,8 +118,9 @@ export function PushControls() {
     <section className="editor-form" aria-label="Notifications">
       <strong>Notifications</strong>
       <p className="helper">
-        Saved Dot morning/evening briefs and a daily overdue reminder after
-        08:00 (UTC+8). Lock-screen text stays generic. Up to five devices.
+        Scheduled 06:00/19:00 (UTC+8) task briefs, saved Dot briefs, and a daily
+        overdue reminder after 08:00 (UTC+8). Lock-screen text stays generic. Up
+        to five devices.
       </p>
       {!supported() ? (
         <p className="helper">

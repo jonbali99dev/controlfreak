@@ -45,7 +45,7 @@ Use `docs/handoffs/project-port-pilot.md` and the [Cloud Handbook project regist
 
 ## Notifications
 
-Optional browser Web Push sends generic alerts for newly saved Dot morning/evening briefs and visible overdue tasks. It does not schedule Dot or read chat notifications. See [setup, limits and delivery behavior](docs/push-notifications.md). MCP source and preview integration remain available for a future client; the current production standalone endpoint stays disabled.
+Optional browser Web Push sends deterministic 06:00/19:00 Bali (UTC+8) morning/evening brief summaries as well as generic alerts for newly saved Dot morning/evening briefs and visible overdue tasks. It uses existing Workers/D1 with no external APIs or LLM calls, and does not schedule Dot or read chat notifications. See [setup, limits and delivery behavior](docs/push-notifications.md). MCP source and preview integration remain available for a future client; the current production standalone endpoint stays disabled.
 
 ## Release and recovery
 
