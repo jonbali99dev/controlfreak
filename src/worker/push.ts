@@ -327,3 +327,46 @@ export async function deliverScheduledBrief(
     }
   }
 }
+export async function sendTestScheduledBrief(
+  env: PushEnv,
+  period: BriefPeriod,
+  now = Date.now(),
+  fetcher = fetch,
+) {
+  if (!configured(env))
+    return { ok: false as const, code: "PUSH_NOT_CONFIGURED" };
+  const devices = await env.DB.prepare(
+    "SELECT * FROM push_subscriptions LIMIT 5",
+  ).all<Device>();
+  const state = await readWorkspace(env.DB);
+  const brief = buildScheduledBrief(state, period, now);
+  let sent = 0;
+  let failed = 0;
+  for (const device of devices.results) {
+    try {
+      await sendPayload(
+        env,
+        device,
+        {
+          title: brief.title,
+          body: brief.body,
+          tag: `${brief.tag}-test`,
+          url: "/",
+        },
+        fetcher,
+      );
+      sent++;
+    } catch {
+      failed++;
+    }
+  }
+  return {
+    ok: true as const,
+    period: brief.period,
+    day: brief.day,
+    title: brief.title,
+    body: brief.body,
+    sent,
+    failed,
+  };
+}

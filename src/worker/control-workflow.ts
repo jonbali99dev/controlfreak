@@ -4,6 +4,7 @@ import {
   type WorkflowStep,
 } from "cloudflare:workers";
 import { runControlCommand } from "./control";
+import { sendTestScheduledBrief } from "./push";
 import type { Env } from "./index";
 
 export class ControlfreakControl extends WorkflowEntrypoint<Env> {
@@ -16,6 +17,17 @@ export class ControlfreakControl extends WorkflowEntrypoint<Env> {
         } catch {
           return { ok: false, code: "INVALID_COMMAND" };
         }
+      }
+      if (
+        input &&
+        typeof input === "object" &&
+        (input as { action?: unknown }).action === "brief_test"
+      ) {
+        const period = (input as { period?: unknown }).period;
+        if (period === "morning" || period === "evening") {
+          return sendTestScheduledBrief(this.env, period);
+        }
+        return { ok: false, code: "INVALID_COMMAND" };
       }
       return runControlCommand(this.env.DB, input);
     });
