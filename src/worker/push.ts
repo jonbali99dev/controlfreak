@@ -125,7 +125,7 @@ async function sendPayload(
   const response = await fetcher(device.endpoint, {
     ...payload,
     method: "POST",
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(10_000),
   });
   if (response.status === 404 || response.status === 410) {

@@ -193,7 +193,7 @@ it("sends saved fresh briefs and visible overdue tasks once using encrypted Web 
       "aes128gcm",
     );
     expect(new Headers(init?.headers).get("Authorization")).toMatch(/^vapid /);
-    expect(init?.redirect).toBe("error");
+    expect(init?.redirect).toBe("manual");
   }
   await deliverNotifications(env, now + 30 * 60_000, fakePush);
   expect(fakePush).toHaveBeenCalledTimes(2);
