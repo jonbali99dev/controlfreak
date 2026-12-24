@@ -2252,9 +2252,9 @@ test("home reads the latest saved brief, labels old text and provides the exact 
   await expect(page.locator(".full-brief")).toHaveText(body);
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("button", { name: "Dot setup", exact: true }).click();
+  await page.getByRole("button", { name: "Brief setup", exact: true }).click();
   const prompt = page.getByRole("textbox", {
-    name: "Dot setup prompt",
+    name: "Brief setup prompt",
     exact: true,
   });
   await expect(prompt).toHaveValue(/cf-brief-morning/);

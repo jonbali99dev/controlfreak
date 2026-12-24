@@ -157,7 +157,7 @@ async function send(
       title: "controlfreak",
       body:
         kind === "brief"
-          ? "Your saved Dot brief is ready."
+          ? "Your daily brief is ready."
           : kind === "overdue"
             ? "You have overdue tasks. Open controlfreak to review."
             : "Notifications are working on this device.",

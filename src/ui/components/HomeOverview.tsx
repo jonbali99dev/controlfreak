@@ -139,7 +139,7 @@ export function HomeOverview({
               setSetup(true);
             }}
           >
-            Dot setup
+            Brief setup
           </Button>
         </div>
         {brief ? (
@@ -165,8 +165,8 @@ export function HomeOverview({
           </>
         ) : (
           <p className="brief-empty">
-            Morning and evening task briefs will appear here. Copy the setup
-            prompt into Dot to start.
+            Morning and evening task briefs will appear here automatically at
+            06:00 and 19:00 (UTC+8).
           </p>
         )}
       </section>
@@ -278,15 +278,16 @@ export function HomeOverview({
       </div>
       {children}
       {setup && (
-        <Dialog title="Dot brief setup" onClose={() => setSetup(false)}>
+        <Dialog title="Daily brief setup" onClose={() => setSetup(false)}>
           <p className="helper">
-            Copy this into the Dot you want to send your morning and evening
-            briefs. This does not create a schedule by itself.
+            Morning and evening briefs run automatically on your schedule (06:00
+            and 19:00 UTC+8). Copy the prompt below if you want to run or
+            reconfigure the brief in another assistant.
           </p>
           <textarea
             className="dot-prompt"
             ref={promptInput}
-            aria-label="Dot setup prompt"
+            aria-label="Brief setup prompt"
             readOnly
             value={dotPrompt}
             rows={13}

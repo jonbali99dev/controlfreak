@@ -1,4 +1,4 @@
-// Owner's current timezone; keep task labels and Dot's brief schedule in sync.
+// Owner's current timezone; keep task labels and daily brief schedule in sync.
 export const APP_TIME_ZONE = "Asia/Shanghai";
 const formatter = new Intl.DateTimeFormat("en-CA", {
   timeZone: APP_TIME_ZONE,
