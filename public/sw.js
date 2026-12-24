@@ -1,4 +1,4 @@
-// Notification-only service worker: private pages and API responses are never cached.
+// Notification-only service worker (no page/API caching).
 self.addEventListener("push", (event) => {
   let message;
   try {

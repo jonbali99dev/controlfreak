@@ -15,7 +15,7 @@ async function api(path: string, body: unknown) {
     throw new Error(
       detail.code === "DEVICE_LIMIT"
         ? "Five devices are already enabled. Disable one first."
-        : "Notification setup failed. Please try again.",
+        : "Notification request failed. Please try again.",
     );
   }
 }

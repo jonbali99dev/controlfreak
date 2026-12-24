@@ -63,7 +63,7 @@ for (const bucket of session.buckets || []) {
   for (const hash of bucket) {
     const file = pkg.files[hash];
     if (!file) throw Error(`Missing asset hash ${hash} in package`);
-    form.append(hash, file.base64);
+    form.append(hash, new Blob([file.base64], { type: file.mime }), hash);
     uploadedAssets++;
   }
   const uploaded = await cfRequest(
