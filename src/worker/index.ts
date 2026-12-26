@@ -9,7 +9,11 @@ import { ActionError, type ActionBatch } from "../domain/contracts";
 import { createPreview, applyPreview, undoImport } from "./imports";
 import { readMutation } from "./request";
 import { handlePasskeyAuth, authSettings } from "./passkeys";
-import { passkeyPage, safeAuthAsset } from "./passkey-page";
+import {
+  PUBLIC_AUTH_ASSETS,
+  passkeyPage,
+  safeAuthAsset,
+} from "./passkey-page";
 import { handleMcpRequest, isMcpRoute } from "./mcp";
 import { browserActor } from "./browser-auth";
 import { applyBatch, readWorkspace } from "./service";
@@ -78,9 +82,7 @@ export default {
             },
           });
         if (
-          ["/auth/client.js", "/auth/webauthn.js", "/auth/login.css"].includes(
-            url.pathname,
-          ) &&
+          (PUBLIC_AUTH_ASSETS as readonly string[]).includes(url.pathname) &&
           ["GET", "HEAD"].includes(request.method)
         ) {
           const asset = await safeAuthAsset(
