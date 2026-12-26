@@ -1,4 +1,4 @@
-import { briefPeriodForCron } from "./brief";
+import { briefPeriodForCron, generateAndSaveBrief } from "./brief";
 import {
   deliverNotifications,
   deliverScheduledBrief,
@@ -36,7 +36,22 @@ export default {
     const now = event.scheduledTime || Date.now();
     const period = briefPeriodForCron(event.cron);
     if (period) {
-      ctx.waitUntil(deliverScheduledBrief(env, period, now));
+      ctx.waitUntil(
+        generateAndSaveBrief(env, period, Date.now())
+          .catch((error) => {
+            console.error(
+              JSON.stringify({
+                event: "brief_generation_failed",
+                period,
+                message:
+                  error instanceof Error
+                    ? error.message.slice(0, 120)
+                    : "unknown",
+              }),
+            );
+          })
+          .then(() => deliverScheduledBrief(env, period, now)),
+      );
       return;
     }
     ctx.waitUntil(deliverNotifications(env, now));

@@ -23,6 +23,7 @@ export default defineConfig({
           "11111111-1111-4111-8111-111111111111",
       }),
       ASSETS: bindings.assets(),
+      AI: bindings.ai(),
       ACCESS_TEAM_DOMAIN: bindings.secret(),
       ACCESS_AUD: bindings.secret(),
       OWNER_EMAIL: bindings.secret(),

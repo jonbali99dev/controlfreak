@@ -83,6 +83,7 @@ const metadata = {
       database_id: databaseId,
     },
     { name: "ASSETS", type: "assets" },
+    { name: "AI", type: "ai" },
     { name: "AUTH_MODE", type: "plain_text", text: "passkey" },
     {
       name: "APP_ORIGIN",
